@@ -330,7 +330,13 @@ body.fs .fs-x{display:block}
   function noTelegram(){
     $('barRow').classList.add('hide'); $('cta').classList.add('hide');
     ph('<b>Это видео открывается в Telegram</b><span>Нажми кнопку, и оно откроется прямо там.</span>'
-      + '<a class="btn y" style="width:auto;min-height:46px;text-decoration:none" href="https://t.me/'+BOT+'?startapp=site">Открыть в Telegram</a>');
+      + '<a id="openTg" class="btn y" style="width:auto;min-height:46px;text-decoration:none" href="https://t.me/'+BOT+'?startapp=site">Открыть в Telegram</a>');
+    // ник бота берём у сервера: если его сменят, ссылка останется рабочей
+    try {
+      fetch(API + 'health', {cache:'no-store'}).then(function(r){ return r.json(); }).then(function(r){
+        if (r && r.bot && /^[A-Za-z0-9_]{5,32}$/.test(r.bot)){ BOT = r.bot; var a = $('openTg'); if (a) a.href = 'https://t.me/'+BOT+'?startapp=site'; }
+      }).catch(function(){});
+    } catch(e){}
   }
   function boot(){
     if (preview){
