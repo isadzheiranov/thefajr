@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="color-scheme" content="dark">
+<title>Видео от Исы</title>
+<script src="tg.js?v=1"></script>
+<style>
+:root{
+  --bg:#0b0b0c; --card:#151517; --line:#26262a; --text:#f4f4f5; --muted:#9d9da6;
+  --accent:#ffd43b; --accent-ink:#151100; --ok:#5fd38d;
+  --safe-top:max(var(--tg-safe-area-inset-top,0px),env(safe-area-inset-top,0px));
+  --safe-bot:max(var(--tg-safe-area-inset-bottom,0px),env(safe-area-inset-bottom,0px));
+}
+*{box-sizing:border-box;margin:0;padding:0}
+button,a{font-family:inherit}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--text);font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  -webkit-font-smoothing:antialiased;padding:calc(var(--tg-content-safe-area-inset-top,0px) + var(--safe-top) + 20px) 16px calc(var(--safe-bot) + 28px);
+  max-width:720px;margin:0 auto;overscroll-behavior:none}
+.kicker{display:flex;align-items:center;gap:8px;font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);font-weight:600}
+.kicker i{width:8px;height:8px;border-radius:50%;background:var(--accent);display:block}
+h1{font-size:clamp(25px,6.6vw,34px);line-height:1.12;letter-spacing:-.02em;margin:10px 0 8px;font-weight:800}
+.lead{color:var(--muted);font-size:15.5px}
+.player{position:relative;margin:18px -16px 0;aspect-ratio:16/9;background:#000;overflow:hidden}
+@media (min-width:560px){.player{margin:20px 0 0;border-radius:18px;border:1px solid var(--line)}}
+#kplayer,#kplayer iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+.ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px;
+  background:radial-gradient(120% 90% at 50% 0%,#1d1d21 0%,#0b0b0c 70%);color:var(--muted);font-size:15px}
+.ph b{color:var(--text);font-size:17px}
+.spin{width:28px;height:28px;border-radius:50%;border:3px solid #2c2c31;border-top-color:var(--accent);animation:sp 0.9s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.bar-row{display:flex;align-items:center;gap:12px;margin-top:14px}
+.bar{flex:1;height:6px;border-radius:6px;background:#232327;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);border-radius:6px;transition:width .4s ease}
+.bar-txt{font-size:13.5px;color:var(--muted);white-space:nowrap;font-variant-numeric:tabular-nums}
+.bar-txt.ok{color:var(--ok)}
+.fsbtn{appearance:none;border:1px solid var(--line);background:var(--card);color:var(--text);font-weight:600;font-size:13.5px;line-height:1;border-radius:10px;padding:9px 12px;cursor:pointer}
+.card{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px;margin-top:14px}
+.card h2{font-size:19px;line-height:1.25;letter-spacing:-.01em;margin-bottom:10px;font-weight:750}
+.card p+p{margin-top:8px}
+.muted{color:var(--muted);font-size:15px}
+.dots{list-style:none;display:grid;gap:9px}
+.dots li{display:grid;grid-template-columns:18px 1fr;align-items:start}
+.dots li:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--accent);margin-top:8px}
+.prompt{margin:12px 0;padding:14px;border-radius:14px;background:#0e0e10;border:1px dashed #34343a;font-size:14.5px;line-height:1.5;color:#e7e7ea;user-select:text;-webkit-user-select:text}
+.btn{appearance:none;border:0;width:100%;min-height:52px;border-radius:14px;font-weight:700;font-size:16.5px;line-height:1.2;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:8px;padding:12px 16px;transition:transform .12s ease,opacity .2s}
+.btn:active{transform:scale(.98)}
+.btn.y{background:var(--accent);color:var(--accent-ink)}
+.btn.g{background:#232327;color:var(--text)}
+.btn[disabled]{opacity:.55}
+details{margin-top:14px;background:var(--card);border:1px solid var(--line);border-radius:18px}
+summary{list-style:none;cursor:pointer;padding:16px 18px;font-weight:700;font-size:16.5px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+summary::-webkit-details-marker{display:none}
+summary:after{content:"";width:9px;height:9px;border-right:2px solid var(--muted);border-bottom:2px solid var(--muted);transform:rotate(45deg);transition:transform .2s;flex:none;margin-top:-4px}
+details[open] summary:after{transform:rotate(225deg);margin-top:4px}
+.steps{padding:0 18px 18px;counter-reset:s;list-style:none;display:grid;gap:10px}
+.steps li{counter-increment:s;display:grid;grid-template-columns:28px 1fr;font-size:15px}
+.steps li:before{content:counter(s);width:22px;height:22px;border-radius:50%;background:#26262b;color:var(--accent);font-size:12.5px;font-weight:800;display:flex;align-items:center;justify-content:center;margin-top:1px}
+.steps li.note{counter-increment:none;display:block;color:var(--muted);font-size:14.5px;margin-top:4px}
+.steps li.note:before{display:none}
+.intro{padding:0 18px 12px;color:var(--muted);font-size:15px}
+.cta{border-color:#3a3420;background:linear-gradient(180deg,#1b1a14 0%,#151517 100%)}
+.cta .lock{display:flex;align-items:center;gap:10px;color:var(--muted);font-size:15px;margin-top:12px}
+.cta .lock svg{flex:none}
+.cta.open{border-color:#5b4d17}
+.hide{display:none!important}
+.small{font-size:14px;color:var(--muted);text-align:center;margin-top:18px}
+.link{appearance:none;background:none;border:0;color:var(--accent);font-weight:600;font-size:14px;line-height:1.4;cursor:pointer;padding:6px;text-decoration:underline;text-underline-offset:3px}
+.toast{position:fixed;left:50%;bottom:calc(var(--safe-bot) + 24px);transform:translate(-50%,20px);background:#26262b;color:var(--text);border:1px solid #34343a;padding:10px 16px;border-radius:12px;font-size:14.5px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+/* полный экран через Telegram: плеер на всё окно */
+body.fs{overflow:hidden}
+body.fs .player{position:fixed;inset:0;margin:0;border-radius:0;border:0;aspect-ratio:auto;z-index:40}
+.fs-x{position:fixed;z-index:41;top:calc(var(--tg-content-safe-area-inset-top,0px) + var(--safe-top) + 10px);right:14px;display:none;appearance:none;border:0;background:rgba(20,20,22,.72);color:#fff;font-weight:600;font-size:14px;line-height:1;padding:10px 14px;border-radius:12px;backdrop-filter:blur(8px)}
+body.fs .fs-x{display:block}
+</style>
+</head>
+<body>
+<p class="kicker"><i></i>Видео от Исы</p>
+<h1>Как с нуля выйти на заработок с нейросетями</h1>
+<p class="lead" id="lead">Смотри до конца. В конце скажу, что делать дальше, и откроется анкета.</p>
+
+<div class="player" id="playerBox">
+  <div id="kplayer"></div>
+  <div class="ph" id="ph"><div class="spin"></div><span>Загружаю видео…</span></div>
+</div>
+<button class="fs-x" id="fsExit" type="button">Свернуть</button>
+
+<div class="bar-row" id="barRow">
+  <div class="bar"><i id="barFill"></i></div>
+  <span class="bar-txt" id="barTxt">Досмотрено 0%</span>
+  <button class="fsbtn hide" id="fsBtn" type="button">На весь экран</button>
+</div>
+
+<section class="card cta" id="cta">
+  <h2 id="ctaTitle">После видео: короткая анкета</h2>
+  <p class="muted">Отметь в ней свою слабую ступень. Я прочитаю сам и запишу тебе голосовое: с чего начать именно тебе. После анкеты открою вход в мой закрытый канал.</p>
+  <div class="lock" id="ctaLock"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span>Анкета откроется, когда досмотришь видео</span></div>
+  <button class="btn y hide" id="ctaBtn" type="button" style="margin-top:14px">Заполнить анкету</button>
+</section>
+
+<section class="card">
+  <h2>Что внутри</h2>
+  <ul class="dots">
+    <li>почему люди учат нейросети и не зарабатывают</li>
+    <li>почему 200 000 в месяц можно собрать из 4 клиентов по 50 000</li>
+    <li>как нейросеть за пару минут собирает страницу записи для стоматологии</li>
+    <li>шесть ступеней от навыка до продаж и где на них застревают</li>
+    <li>план на первую неделю по дням</li>
+  </ul>
+</section>
+
+<section class="card">
+  <h2>Промт из видео</h2>
+  <p class="muted">Скопируй, открой ChatGPT, вставь слово в слово и отправь. Хватит бесплатной версии.</p>
+  <div class="prompt" id="prompt">Напиши HTML-код страницы онлайн-записи для стоматологии. Один файл, весь код одним блоком, без внешних библиотек и картинок. Запись по шагам, один шаг на экране, сверху полоска прогресса и кнопка «Назад». Шаг 1: 4 услуги с примерными ценами и длительностью. Шаг 2: день, ближайшие 7 дней. Шаг 3: время с 9:00 до 20:00, прошедшее недоступно. Шаг 4: имя, телефон и крупная кнопка «Записаться». После нажатия покажи, на что и когда человек записан, с анимированной галочкой. Переходы между шагами плавные. Врачей, отзывы и адрес не придумывай. Всё на русском, крупно, удобно с телефона.</div>
+  <button class="btn g" id="copyBtn" type="button">Скопировать промт</button>
+  <p class="muted" style="margin-top:12px">Через минуту-две над кодом появится кнопка «Превью». Нажми и увидишь свою страницу.</p>
+  <p class="muted">Нет кнопки «Превью»? Сделай шаги 1–4 ниже и дважды нажми на файл index.html: страница откроется в браузере.</p>
+</section>
+
+<details>
+  <summary>Как сделать из страницы ссылку</summary>
+  <p class="intro">По ссылке страницу можно открыть с телефона и отправить клинике. Делается с компьютера, минут за 10.</p>
+  <ol class="steps">
+    <li><span>В ChatGPT над кодом нажми «Копировать».</span></li>
+    <li><span>Создай на рабочем столе папку, например klinika.</span></li>
+    <li><span>Открой Блокнот и вставь туда код. На Mac вместо Блокнота TextEdit: сначала в меню «Формат» переключи его на простой текст (Make Plain Text).</span></li>
+    <li><span>Сохрани файл в папку klinika с именем index.html. В Блокноте в поле «Тип файла» выбери «Все файлы». TextEdit спросит про расширение, выбери «Использовать .html».</span></li>
+    <li><span>Открой сайт app.netlify.com/drop и перетащи туда папку klinika целиком.</span></li>
+    <li><span>Через несколько секунд появится ссылка. Открой её с телефона: это твоя страница.</span></li>
+    <li><span>Сразу зарегистрируйся там, это бесплатно, и сохрани сайт за собой. Иначе через час ссылка пропадёт.</span></li>
+    <li class="note">Застрял на каком-то шаге? Спроси ChatGPT: «Как бесплатно выложить эту страницу в интернет и получить ссылку? Объясни по шагам для новичка». Он подскажет.</li>
+  </ol>
+</details>
+
+<p class="small hide" id="fbRow">Видео не грузится? <button class="link" id="fbBtn" type="button">Пришлю его в чат</button></p>
+<div class="toast" id="toast"></div>
+
+<script>
+(function(){
+  var API = 'https://monticut.com/isa-api/';
+  var BOT = 'IsaAnketa_bot';
+  var UNLOCK = 90;
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var initData = tg && tg.initData || '';
+  var qs = new URLSearchParams(location.search);
+  var preview = qs.get('preview');        // только для проверки вида страницы без Telegram
+  var $ = function(id){ return document.getElementById(id); };
+  var state = {pct:0, sec:0, sentPct:-1, sentAt:0, unlocked:false, uid:0, fallback:false, busy:false};
+
+  function toast(t){ var el=$('toast'); el.textContent=t; el.classList.add('on'); clearTimeout(toast.t); toast.t=setTimeout(function(){el.classList.remove('on')},2200); }
+  function haptic(kind){ try{ tg && tg.HapticFeedback && tg.HapticFeedback.notificationOccurred(kind||'success'); }catch(e){} }
+  function ph(html){ var el=$('ph'); el.innerHTML=html; el.classList.remove('hide'); }
+  function ver(v){ try{ return tg && tg.isVersionAtLeast(v); }catch(e){ return false; } }
+
+  // ------------------------------------------------ Telegram: внешний вид
+  if (tg){
+    try{ tg.ready(); tg.expand(); }catch(e){}
+    try{ tg.setHeaderColor('#0b0b0c'); tg.setBackgroundColor('#0b0b0c'); }catch(e){}
+    try{ if (ver('7.10')) tg.setBottomBarColor('#0b0b0c'); }catch(e){}
+    try{ if (ver('7.7')) tg.disableVerticalSwipes(); }catch(e){}
+  }
+
+  // ------------------------------------------------ связь с ботом
+  function call(path, extra){
+    var body = JSON.stringify(Object.assign({initData:initData, src:qs.get('src')||''}, extra||{}));
+    return fetch(API+path, {method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'}, body:body, keepalive:true})
+      .then(function(r){ return r.json().then(function(j){ j._status=r.status; return j; }); });
+  }
+  function beacon(path, extra){
+    var body = JSON.stringify(Object.assign({initData:initData}, extra||{}));
+    try{ if (navigator.sendBeacon && navigator.sendBeacon(API+path, new Blob([body],{type:'text/plain'}))) return; }catch(e){}
+    call(path, extra).catch(function(){});
+  }
+
+  // ------------------------------------------------ прогресс и открытие анкеты
+  function showPct(){
+    var p = Math.min(100, Math.round(state.pct));
+    $('barFill').style.width = p+'%';
+    var t = $('barTxt');
+    if (state.unlocked){ t.textContent='Видео досмотрено ✓'; t.classList.add('ok'); $('barFill').style.width='100%'; }
+    else t.textContent='Досмотрено '+p+'%';
+  }
+  function unlock(silent){
+    if (state.unlocked) return;
+    state.unlocked = true;
+    $('cta').classList.add('open');
+    $('ctaTitle').textContent = 'Остался один шаг: анкета';
+    $('ctaLock').classList.add('hide');
+    $('ctaBtn').classList.remove('hide');
+    $('lead').textContent = 'Видео досмотрено. Остался один шаг: короткая анкета.';
+    showPct();
+    if (tg && tg.MainButton){
+      try{
+        tg.MainButton.setParams({text:'Заполнить анкету', color:'#ffd43b', text_color:'#151100', is_visible:true, is_active:true});
+        tg.MainButton.onClick(goAnketa);
+      }catch(e){}
+    }
+    if (!silent){ haptic('success'); toast('Анкета открылась'); }
+  }
+  function sendProgress(force){
+    var p = Math.floor(state.pct), now = Date.now();
+    if (!initData || p <= state.sentPct) return;
+    if (!force && Math.floor(p/5) === Math.floor(state.sentPct/5) && now - state.sentAt < 30000) return;
+    state.sentPct = p; state.sentAt = now;
+    if (force) beacon('progress', {pct:p, sec:Math.floor(state.sec)});
+    else call('progress', {pct:p, sec:Math.floor(state.sec)}).catch(function(){ state.sentPct = -1; });
+  }
+  function onTime(d){
+    if (!d) return;
+    state.sec = d.currentTime || state.sec;
+    if (typeof d.percent === 'number' && d.percent > state.pct) state.pct = d.percent;
+    showPct();
+    if (state.pct >= UNLOCK) unlock();
+    sendProgress(false);
+  }
+  document.addEventListener('visibilitychange', function(){ if (document.hidden) sendProgress(true); });
+  window.addEventListener('pagehide', function(){ sendProgress(true); });
+
+  function toBot(start){
+    var url = 'https://t.me/'+BOT+(start ? '?start='+start : '');
+    try{ tg.openTelegramLink(url); }catch(e){ location.href = url; }
+    setTimeout(function(){ try{ tg.close(); }catch(e){} }, 500);
+  }
+  function askWrite(){
+    return new Promise(function(res){
+      if (!tg || !ver('6.9')) return res(false);
+      try{ tg.requestWriteAccess(function(ok){ res(!!ok); }); }catch(e){ res(false); }
+    });
+  }
+  function busy(on, label){
+    state.busy = on;
+    $('ctaBtn').disabled = on;
+    $('ctaBtn').textContent = on ? (label||'Открываю…') : 'Заполнить анкету';
+    try{ on ? tg.MainButton.showProgress(false) : tg.MainButton.hideProgress(); }catch(e){}
+  }
+  // анкету присылает бот прямо в чат; если писать нам нельзя, просим разрешение или ведём в чат
+  function viaBot(path, startParam){
+    if (state.busy) return;
+    if (!initData){ toBot(startParam); return; }
+    busy(true);
+    call(path).then(function(r){
+      if (r.sent) return toBot();
+      return askWrite().then(function(ok){
+        if (!ok) return toBot(startParam);
+        return call('write').then(function(){ return call(path); }).then(function(r2){ toBot(r2.sent ? '' : startParam); });
+      });
+    }).catch(function(){ toBot(startParam); }).then(function(){ setTimeout(function(){ busy(false); }, 1500); });
+  }
+  function goAnketa(){ sendProgress(true); viaBot('anketa', 'anketa'); }
+  $('ctaBtn').addEventListener('click', goAnketa);
+  $('fbBtn').addEventListener('click', function(){ viaBot('fallback', 'chat'); });
+
+  // ------------------------------------------------ промт
+  $('copyBtn').addEventListener('click', function(){
+    var text = $('prompt').textContent.trim();
+    var done = function(){ $('copyBtn').textContent='Скопировано ✓'; haptic('success'); setTimeout(function(){ $('copyBtn').textContent='Скопировать промт'; }, 2500); };
+    var old = function(){
+      var ta=document.createElement('textarea'); ta.value=text; ta.setAttribute('readonly',''); ta.style.position='fixed'; ta.style.opacity='0';
+      document.body.appendChild(ta); ta.select(); ta.setSelectionRange(0, text.length);
+      var ok=false; try{ ok=document.execCommand('copy'); }catch(e){} document.body.removeChild(ta);
+      if (ok) done(); else { var r=document.createRange(); r.selectNodeContents($('prompt')); var s=getSelection(); s.removeAllRanges(); s.addRange(r); toast('Выделил текст: нажми «Копировать»'); }
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(text).then(done, old); else old();
+  });
+
+  // ------------------------------------------------ полный экран через Telegram
+  function setFs(on){ document.body.classList.toggle('fs', !!on); }
+  if (tg && ver('8.0')){
+    $('fsBtn').classList.remove('hide');
+    $('fsBtn').addEventListener('click', function(){ try{ tg.requestFullscreen(); }catch(e){} setFs(true); });
+    $('fsExit').addEventListener('click', function(){ try{ tg.exitFullscreen(); }catch(e){} setFs(false); });
+    try{ tg.onEvent('fullscreenChanged', function(){ setFs(tg.isFullscreen); }); tg.onEvent('fullscreenFailed', function(){ setFs(true); }); }catch(e){}
+  }
+
+  // ------------------------------------------------ плеер Кинескопа
+  function loadScript(src, ms){
+    return new Promise(function(res, rej){
+      var s=document.createElement('script'); var t=setTimeout(function(){ rej(new Error('timeout')); }, ms);
+      s.src=src; s.async=true; s.onload=function(){ clearTimeout(t); res(); }; s.onerror=function(){ clearTimeout(t); rej(new Error('load')); };
+      document.head.appendChild(s);
+    });
+  }
+  function waitFactory(ms){
+    return new Promise(function(res, rej){
+      var t0=Date.now();
+      (function tick(){ var f=window.Kinescope && window.Kinescope.IframePlayer; if (f) return res(f); if (Date.now()-t0>ms) return rej(new Error('factory')); setTimeout(tick, 100); })();
+    });
+  }
+  function playerFailed(){
+    ph('<b>Видео не загрузилось</b><span>Проверь интернет и попробуй ещё раз.</span>'
+      + '<button class="btn g" style="width:auto;min-height:44px" id="retry">Попробовать ещё раз</button>'
+      + (state.fallback ? '<button class="link" id="fb2">Пришли видео в чат</button>' : ''));
+    $('retry').onclick = function(){ location.reload(); };
+    if (state.fallback) $('fb2').onclick = function(){ viaBot('fallback', 'chat'); };
+  }
+  function startPlayer(id){
+    loadScript('https://player.kinescope.io/latest/iframe.player.js', 15000)
+      .then(function(){ return waitFactory(5000); })
+      .then(function(factory){
+        return factory.create('kplayer', {
+          url: 'https://kinescope.io/embed/'+encodeURIComponent(id),
+          size: {width:'100%', height:'100%'},
+          behavior: {playsInline:true, preload:'metadata', localStorage:true},
+          ui: {language:'ru', title:false},
+          settings: state.uid ? {externalId:String(state.uid)} : undefined
+        });
+      })
+      .then(function(player){
+        $('ph').classList.add('hide');
+        var E = player.Events;
+        var seeked = false;
+        player.on(E.TimeUpdate, function(e){ onTime(e.data); });
+        player.on(E.Pause, function(){ sendProgress(true); });
+        player.on(E.Ended, function(){ state.pct = 100; showPct(); unlock(); sendProgress(true); });
+        player.on(E.Loaded || E.Ready, function(){
+          // с другого устройства продолжаем с того места, где человек остановился
+          if (!seeked && state.sec > 20 && state.pct < 95){ seeked = true; try{ player.seekTo(state.sec); }catch(e){} }
+        });
+        player.on(E.Error, function(){ if (state.fallback) $('fbRow').classList.remove('hide'); });
+      })
+      .catch(playerFailed);
+  }
+
+  // ------------------------------------------------ старт
+  function noTelegram(){
+    $('barRow').classList.add('hide'); $('cta').classList.add('hide');
+    ph('<b>Это видео открывается в Telegram</b><span>Нажми кнопку, и оно откроется прямо там.</span>'
+      + '<a class="btn y" style="width:auto;min-height:46px;text-decoration:none" href="https://t.me/'+BOT+'?startapp=site">Открыть в Telegram</a>');
+  }
+  function boot(){
+    if (preview){
+      $('ph').innerHTML = '<b>Здесь будет видео</b><span>Режим проверки вида страницы</span>';
+      state.pct = preview === 'done' ? 100 : 37; showPct();
+      if (preview === 'done') unlock(true);
+      $('fbRow').classList.remove('hide');
+      return;
+    }
+    if (!initData) return noTelegram();
+    call('open').then(function(r){
+      if (r._status === 403) return ph('<b>Не получилось проверить вход</b><span>Закрой окно и открой видео заново из Telegram.</span>');
+      if (!r.ok) throw new Error('open');
+      BOT = r.bot || BOT;
+      state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
+      state.pct = r.pct || 0; state.sec = r.sec || 0; state.sentPct = state.pct; state.fallback = !!r.fallback;
+      showPct();
+      if (state.pct >= UNLOCK) unlock(true);
+      if (state.fallback) $('fbRow').classList.remove('hide');
+      if (!r.video) return ph('<b>Видео скоро появится здесь</b><span>Загляни чуть позже.</span>');
+      startPlayer(r.video);
+    }).catch(function(){
+      ph('<b>Нет связи</b><span>Проверь интернет и попробуй ещё раз.</span><button class="btn g" style="width:auto;min-height:44px" id="retry">Повторить</button>');
+      $('retry').onclick = function(){ ph('<div class="spin"></div><span>Загружаю видео…</span>'); boot(); };
+    });
+  }
+  boot();
+})();
+</script>
+</body>
+</html>
