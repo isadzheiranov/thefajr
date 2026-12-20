@@ -251,7 +251,7 @@ body.fs .fs-x{display:block}
     var t = d.currentTime || 0;
     if (typeof d.percent === 'number' && d.percent > 0 && t > 0) state.dur = t * 100 / d.percent;
     if (state.fixing) return;
-    if (!state.free && state.pct < 98 && t > allowedSec() + 3){ blockSeek(); return; }
+    if (state.pct < 98 && t > allowedSec() + 3){ blockSeek(); return; }
     if (t > state.maxSec) state.maxSec = t;
     state.sec = t || state.sec;
     if (typeof d.percent === 'number' && d.percent > state.pct) state.pct = d.percent;
@@ -426,10 +426,10 @@ body.fs .fs-x{display:block}
       showPct();
       if (state.pct >= UNLOCK) unlock(true);
       if (state.fallback) $('fbRow').classList.remove('hide');
-      if (r.done){  // анкета уже есть (пришёл из закрытого канала пересмотреть): без анкеты и перематывай как хочешь
-        state.free = true;
+      if (r.done){  // анкета уже есть (пересматривает из закрытого канала): без шагов про анкету.
+        // Перемотка как у всех: вперёд только до того места, которое уже посмотрел
         $('cta').classList.add('hide');
-        $('lead').textContent = 'Видео на 31 минуту. Пересматривай, сколько нужно: перематывать можно куда угодно.';
+        $('lead').textContent = 'Видео на 31 минуту. Пересматривай, сколько нужно.';
       }
       if (!r.video && !started) return ph('<b>Видео скоро появится здесь</b><span>Загляни чуть позже.</span>');
       startPlayer(r.video);
