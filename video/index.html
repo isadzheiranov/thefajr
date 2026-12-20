@@ -333,6 +333,7 @@ body.fs .fs-x{display:block}
     });
   }
   function playerFailed(){
+    beacon('event', {e:'player'});   // бот через 15 минут предложит видео в чат
     ph('<b>Видео не загрузилось</b><span>Проверь интернет и попробуй ещё раз.</span>'
       + '<button class="btn g" style="width:auto;min-height:44px" id="retry">Попробовать ещё раз</button>'
       + (state.fallback ? '<button class="link" id="fb2">Пришли видео в чат</button>' : ''));
@@ -388,7 +389,7 @@ body.fs .fs-x{display:block}
         player.on(E.Ended, function(){ state.pct = 100; showPct(); unlock(); sendProgress(true); });
         player.on(E.Loaded || E.Ready, seekSaved);
         autoStart();
-        player.on(E.Error, function(){ if (state.fallback) $('fbRow').classList.remove('hide'); });
+        player.on(E.Error, function(){ if (state.fallback) $('fbRow').classList.remove('hide'); if (state.pct < 1) beacon('event', {e:'player'}); });
       })
       .catch(playerFailed);
   }
@@ -417,8 +418,11 @@ body.fs .fs-x{display:block}
     playerScript().catch(function(){});
     state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
     if (VID_RE.test(qs.get('v') || '')) startPlayer(qs.get('v'));
-    call('open').then(function(r){
-      if (r._status === 403) return ph('<b>Не получилось проверить вход</b><span>Закрой окно и открой видео заново из Telegram.</span>');
+    // fb=1 в адресе: у бота есть запасное видео, его можно попросить в чат даже без связи с сервером
+    var fbBtn = qs.get('fb') === '1' ? '<button class="link" id="fb3">Пришли видео в чат</button>' : '';
+    function fbWire(){ var b = $('fb3'); if (b) b.onclick = function(){ toBot('chat'); }; }
+    call('open', {n: qs.get('n') || ''}).then(function(r){
+      if (r._status === 403){ ph('<b>Не получилось проверить вход</b><span>Закрой окно и открой видео заново из Telegram.</span>' + fbBtn); return fbWire(); }
       if (!r.ok) throw new Error('open');
       BOT = r.bot || BOT;
       state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
@@ -436,7 +440,8 @@ body.fs .fs-x{display:block}
       seekSaved();
     }).catch(function(){
       if (started) return;  // видео уже играет, цифры просто не дошли
-      ph('<b>Нет связи</b><span>Проверь интернет и попробуй ещё раз.</span><button class="btn g" style="width:auto;min-height:44px" id="retry">Повторить</button>');
+      ph('<b>Нет связи</b><span>Проверь интернет и попробуй ещё раз.</span><button class="btn g" style="width:auto;min-height:44px" id="retry">Повторить</button>' + fbBtn);
+      fbWire();
       $('retry').onclick = function(){ ph('<div class="spin"></div><span>Загружаю видео…</span>'); boot(); };
     });
   }

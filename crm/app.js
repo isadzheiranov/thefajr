@@ -31,7 +31,8 @@
   };
   var SHEET_STAGES = ['new', 'voice', 'talk', 'call', 'think', 'won', 'lost'];
   var FILTERS = [['all', 'Все'], ['new', 'Новые'], ['voice', 'Голосовое'], ['talk', 'Общаемся'], ['call', 'Созвон'],
-    ['think', 'Думают'], ['won', 'Купили'], ['lost', 'Не сейчас'], ['old', 'До видео'], ['nr', 'Не дошли'], ['off', 'Выключили бота']];
+    ['think', 'Думают'], ['won', 'Купили'], ['lost', 'Не сейчас'], ['old', 'До видео'], ['nr', 'Не дошли'], ['off', 'Выключили бота'],
+    ['said', 'Написали «РАЗБОР»'], ['bot', 'Бот ведёт'], ['quiet', 'Бот замолчал'], ['cant', 'Бот не может написать']];
   // шаги пути: подписи для воронки и фильтра «Остановились здесь»
   var STUCK_TXT = { began: 'Бросили анкету: ', anketa: 'Голосового пока нет: ', voice: 'Созвона пока нет: ', call: 'Пока не купили: ' };
   var STOP_LABEL = { start: 'Запустили бота', sub: 'Подписались на канал', video: 'Открыли видео', watched: 'Досмотрели видео', began: 'Начали анкету',
@@ -187,6 +188,8 @@
     ['uid', 'ref', 'kind', 'name', 'un', 'stage', 'at', 'again', 'step', 'hint', 'pct', 'voice_at', 'call_at', 'next_at', 'ask_at',
       'reason', 'rev', 'last', 'q', 'partial', 'chan', 'reach', 'job', 'stop', 'stop_text', 'src', 'off_at', 'at_step'].forEach(function (k) { r[k] = x[k] == null ? null : x[k]; });
     r.name = String(r.name || 'без имени');
+    r.bot = x.bot && typeof x.bot === 'object' && x.bot.text ? { st: String(x.bot.st || ''), text: String(x.bot.text) } : null;
+    r.dm_said = !!x.dm_said;
     r.phone = !!x.phone;
     r.female = !!x.female;
     r.again = +r.again || 0;
@@ -523,8 +526,9 @@
     var voices = rows.filter(function (r) { return r.st === 'new'; })
       .sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
     if (voices.length) {
+      var said = voices.filter(function (r) { return r.dm_said; }).length;
       put(section('voice', 'Записать голосовое', voices, function (r) { return voiceRow(r, now); }, {
-        count: true, hint: 'Сначала те, кто ждёт дольше',
+        count: true, hint: 'Сначала те, кто ждёт дольше' + (said ? '. Говорят, что написали «РАЗБОР»: ' + said + ', проверь личку' : ''),
         hintAction: h('button', { class: 'btn ghost sm', type: 'button', onclick: startQueue }, 'По очереди')
       }));
     }
@@ -584,6 +588,7 @@
     var small = [];
     if (r.pct != null) small.push('видео ' + r.pct + '%');
     if (r.again > 0) small.push(fem(r, 'Заполнил заново', 'Заполнила заново'));
+    if (r.dm_said) small.push(fem(r, 'говорит, что написал «РАЗБОР»', 'говорит, что написала «РАЗБОР»'));
     return h('div', { class: 'row' },
       h('button', { class: 'row-main', type: 'button', onclick: function () { openCard(r.uid); } },
         h('div', { class: 'l1' }, h('span', { class: 'nm' }, r.name), h('span', { class: 'meta num ' + w.cls }, w.text)),
@@ -660,6 +665,10 @@
     if (f === 'all') return true;
     if (f === 'nr') return !r.st;
     if (f === 'off') return r.reach === 'no';
+    if (f === 'said') return r.dm_said;
+    if (f === 'bot') return !!(r.bot && r.bot.st === 'lead');
+    if (f === 'quiet') return !!(r.bot && (r.bot.st === 'wait' || r.bot.st === 'done') && r.un);   // можно написать самому
+    if (f === 'cant') return !!(r.bot && r.bot.st === 'cant');
     if (f.indexOf('at:') === 0) return r.at_step === f.slice(3);
     return r.st === f;
   }
@@ -926,6 +935,8 @@
     var info = [];
     if (p.src) info.push(h('div', { class: 'crow info' }, fem(r, 'Пришёл: ', 'Пришла: '), h('b', null, String(p.src))));
     if (+p.rem > 0) info.push(h('div', { class: 'crow info' }, 'Бот напоминал: ', h('b', null, p.rem + ' ' + plural(+p.rem, 'раз', 'раза', 'раз'))));
+    var bt = (d && d.bot && d.bot.text) || (r.bot && r.bot.text);
+    if (bt) info.push(h('div', { class: 'crow info' }, 'Бот: ', h('b', null, String(bt))));
     out.push(h('div', { class: 'group' }, h('ol', { class: 'path' }, rows), info));
     return out;
   }
@@ -1638,6 +1649,20 @@
     bars('Где бросают анкету', 'На каком вопросе остановились', d.quit_q);
     bars('Где уходят с видео', 'До скольких процентов досмотрели', d.quit_video);
     bars('Откуда пришли', null, d.src);
+    // напоминания бота: что ушло и что из этого вышло
+    var nd = Array.isArray(d.nudges) ? d.nudges.filter(function (x) { return x && +x.sent > 0; }) : [];
+    if (nd.length) {
+      v.appendChild(h('h2', { class: 'c-h' }, 'Напоминания'));
+      v.appendChild(h('p', { class: 'fn-hint' }, 'Ушло · нажали · вернулись за сутки · шаг вперёд за 3 дня · выключили бота. По свежим (меньше суток) ещё ждём'));
+      v.appendChild(h('div', { class: 'group' }, nd.map(function (x) {
+        var parts = [x.sent + ' ушло', x.click + ' нажали', x.back + ' вернулись', x.fwd + ' шаг вперёд'];
+        if (+x.off) parts.push(x.off + ' выключили');
+        if (+x.lost) parts.push(x.lost + ' не дошло');
+        if (+x.fresh) parts.push(x.fresh + ' ждём');
+        return h('div', { class: 'srow wide' }, h('span', { class: 'lb' }, String(x.code) + ' · ' + String(x.label || '')),
+          h('span', { class: 'n num', style: 'white-space:normal;text-align:right' }, parts.join(' · ')));
+      })));
+    }
     function bars(title, sub, list) {
       list = Array.isArray(list) ? list.filter(function (x) { return x && +x.n > 0; }) : [];
       if (!list.length) return;
