@@ -174,7 +174,7 @@ body.fs .fs-x{display:block}
   var qs = new URLSearchParams(location.search);
   var preview = qs.get('preview');        // только для проверки вида страницы без Telegram
   var $ = function(id){ return document.getElementById(id); };
-  var state = {pct:0, sec:0, sentPct:-1, sentAt:0, unlocked:false, uid:0, fallback:false, busy:false};
+  var state = {pct:0, sec:0, sentPct:-1, sentAt:0, unlocked:false, uid:0, fallback:false, busy:false, maxSec:0, sec0:0, dur:0, blockAt:0};
   var player = null, started = '', seeked = false;
   var VID_RE = /^[A-Za-z0-9_-]{6,64}$/;
   // плеер Кинескопа начинаем грузить сразу, параллельно с Telegram и сервером
@@ -240,9 +240,31 @@ body.fs .fs-x{display:block}
     if (force) beacon('progress', {pct:p, sec:Math.floor(state.sec)});
     else call('progress', {pct:p, sec:Math.floor(state.sec)}).catch(function(){ state.sentPct = -1; });
   }
+  // вперёд дальше досмотренного перематывать нельзя, назад можно. Досмотрел до конца: дальше свободно
+  function allowedSec(){ return Math.max(state.maxSec, state.sec0, state.dur ? state.dur * state.pct / 100 : 0); }
+  function blockSeek(){
+    if (state.fixing || !player) return;
+    state.fixing = true;
+    toast('Вперёд перематывать нельзя. Досмотри до конца');
+    var target = Math.max(0, allowedSec() - 1), tries = 0;
+    // плеер может ещё грузить место, куда перемотали: возвращаем, пока не встанет назад
+    (function back(){
+      tries++;
+      Promise.resolve().then(function(){ return player.seekTo(target); }).catch(function(){})
+        .then(function(){ return new Promise(function(r){ setTimeout(r, 600); }); })
+        .then(function(){ return player.getCurrentTime(); })
+        .then(function(t){ if (t > target + 3 && tries < 8) back(); else state.fixing = false; })
+        .catch(function(){ if (tries < 8) back(); else state.fixing = false; });
+    })();
+  }
   function onTime(d){
     if (!d) return;
-    state.sec = d.currentTime || state.sec;
+    var t = d.currentTime || 0;
+    if (typeof d.percent === 'number' && d.percent > 0 && t > 0) state.dur = t * 100 / d.percent;
+    if (state.fixing) return;
+    if (state.pct < 98 && t > allowedSec() + 3){ blockSeek(); return; }
+    if (t > state.maxSec) state.maxSec = t;
+    state.sec = t || state.sec;
     if (typeof d.percent === 'number' && d.percent > state.pct) state.pct = d.percent;
     showPct();
     if (state.pct >= UNLOCK) unlock();
@@ -370,6 +392,9 @@ body.fs .fs-x{display:block}
         var E = player.Events;
         player.on(E.VolumeChange, function(e){ if (e && e.data && e.data.muted === false) soundBtn(false); });
         player.on(E.TimeUpdate, function(e){ onTime(e.data); });
+        if (E.Seeked) player.on(E.Seeked, function(){
+          Promise.resolve(player.getCurrentTime()).then(function(t){ onTime({currentTime: t}); }).catch(function(){});
+        });
         player.on(E.Pause, function(){ sendProgress(true); });
         player.on(E.Ended, function(){ state.pct = 100; showPct(); unlock(); sendProgress(true); });
         player.on(E.Loaded || E.Ready, seekSaved);
@@ -408,7 +433,7 @@ body.fs .fs-x{display:block}
       if (!r.ok) throw new Error('open');
       BOT = r.bot || BOT;
       state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
-      state.pct = r.pct || 0; state.sec = r.sec || 0; state.sentPct = state.pct; state.fallback = !!r.fallback;
+      state.pct = Math.max(state.pct, r.pct || 0); state.sec = r.sec || 0; state.sec0 = r.sec || 0; state.sentPct = r.pct || 0; state.fallback = !!r.fallback;
       showPct();
       if (state.pct >= UNLOCK) unlock(true);
       if (state.fallback) $('fbRow').classList.remove('hide');
