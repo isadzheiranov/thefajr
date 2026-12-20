@@ -190,6 +190,7 @@
     r.name = String(r.name || 'без имени');
     r.bot = x.bot && typeof x.bot === 'object' && x.bot.text ? { st: String(x.bot.st || ''), text: String(x.bot.text) } : null;
     r.dm_said = !!x.dm_said;
+    r.dm_in = x.dm_in === 'razbor' || x.dm_in === 'sozvon' ? x.dm_in : null;
     r.phone = !!x.phone;
     r.female = !!x.female;
     r.again = +r.again || 0;
@@ -526,9 +527,9 @@
     var voices = rows.filter(function (r) { return r.st === 'new'; })
       .sort(function (a, b) { return (a.at || 0) - (b.at || 0); });
     if (voices.length) {
-      var said = voices.filter(function (r) { return r.dm_said; }).length;
+      var said = voices.filter(function (r) { return r.dm_said || r.dm_in === 'razbor'; }).length;
       put(section('voice', 'Записать голосовое', voices, function (r) { return voiceRow(r, now); }, {
-        count: true, hint: 'Сначала те, кто ждёт дольше' + (said ? '. Говорят, что написали «РАЗБОР»: ' + said + ', проверь личку' : ''),
+        count: true, hint: 'Сначала те, кто ждёт дольше' + (said ? '. Написали «РАЗБОР»: ' + said + ', проверь личку' : ''),
         hintAction: h('button', { class: 'btn ghost sm', type: 'button', onclick: startQueue }, 'По очереди')
       }));
     }
@@ -588,7 +589,8 @@
     var small = [];
     if (r.pct != null) small.push('видео ' + r.pct + '%');
     if (r.again > 0) small.push(fem(r, 'Заполнил заново', 'Заполнила заново'));
-    if (r.dm_said) small.push(fem(r, 'говорит, что написал «РАЗБОР»', 'говорит, что написала «РАЗБОР»'));
+    if (r.dm_in) small.push(fem(r, 'написал ', 'написала ') + (r.dm_in === 'razbor' ? '«РАЗБОР»' : '«СОЗВОН»') + ' в личку');
+    else if (r.dm_said) small.push(fem(r, 'говорит, что написал «РАЗБОР»', 'говорит, что написала «РАЗБОР»'));
     return h('div', { class: 'row' },
       h('button', { class: 'row-main', type: 'button', onclick: function () { openCard(r.uid); } },
         h('div', { class: 'l1' }, h('span', { class: 'nm' }, r.name), h('span', { class: 'meta num ' + w.cls }, w.text)),
@@ -606,6 +608,7 @@
       why = dt < 1 ? 'Нет движения меньше дня' : 'Нет движения ' + dt + ' дн.';
     } else if (r.st === 'think') why = fem(r, 'Обещал подумать, пора вернуться', 'Обещала подумать, пора вернуться');
     else why = fem(r, 'Просил вернуться позже', 'Просила вернуться позже');
+    if (r.dm_in === 'sozvon') why = fem(r, 'Написал «СОЗВОН» в личку', 'Написала «СОЗВОН» в личку');
     return h('div', { class: 'row col' },
       h('button', { class: 'row-main', type: 'button', onclick: function () { openCard(r.uid); } },
         h('div', { class: 'l1' }, h('span', { class: 'nm' }, r.name),
@@ -665,7 +668,7 @@
     if (f === 'all') return true;
     if (f === 'nr') return !r.st;
     if (f === 'off') return r.reach === 'no';
-    if (f === 'said') return r.dm_said;
+    if (f === 'said') return r.dm_said || r.dm_in === 'razbor';
     if (f === 'bot') return !!(r.bot && r.bot.st === 'lead');
     if (f === 'quiet') return !!(r.bot && (r.bot.st === 'wait' || r.bot.st === 'done') && r.un);   // можно написать самому
     if (f === 'cant') return !!(r.bot && r.bot.st === 'cant');
