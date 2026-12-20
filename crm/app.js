@@ -31,7 +31,11 @@
   };
   var SHEET_STAGES = ['new', 'voice', 'talk', 'call', 'think', 'won', 'lost'];
   var FILTERS = [['all', 'Все'], ['new', 'Новые'], ['voice', 'Голосовое'], ['talk', 'Общаемся'], ['call', 'Созвон'],
-    ['think', 'Думают'], ['won', 'Купили'], ['lost', 'Не сейчас'], ['old', 'До видео'], ['nr', 'Не дошли']];
+    ['think', 'Думают'], ['won', 'Купили'], ['lost', 'Не сейчас'], ['old', 'До видео'], ['nr', 'Не дошли'], ['off', 'Выключили бота']];
+  // шаги пути: подписи для воронки и фильтра «Остановились здесь»
+  var STUCK_TXT = { began: 'Бросили анкету: ', anketa: 'Голосового пока нет: ', voice: 'Созвона пока нет: ', call: 'Пока не купили: ' };
+  var STOP_LABEL = { start: 'Запустили бота', video: 'Открыли видео', watched: 'Досмотрели видео', began: 'Начали анкету',
+    anketa: 'Заполнили анкету', channel: 'Закрытый канал', voice: 'Голосовое от тебя', call: 'Созвон', won: 'Купили' };
   var STEP_NAMES = ['Навык', 'Сегмент', 'Упаковка', 'Клиенты', 'Оффер', 'Продажи'];
   var STEP_TINT = ['#7aa2ff', '#a98bff', '#f28dd0', '#ff9f6b', '#46c9d6', '#b8c46a'];
   var REASONS = ['Не отвечает', 'Не готов сейчас', 'Нет денег сейчас', 'Не подходит'];
@@ -181,7 +185,7 @@
   function norm(x) {
     var r = {};
     ['uid', 'ref', 'kind', 'name', 'un', 'stage', 'at', 'again', 'step', 'hint', 'pct', 'voice_at', 'call_at', 'next_at', 'ask_at',
-      'reason', 'rev', 'last', 'q', 'partial', 'chan', 'reach', 'job'].forEach(function (k) { r[k] = x[k] == null ? null : x[k]; });
+      'reason', 'rev', 'last', 'q', 'partial', 'chan', 'reach', 'job', 'stop', 'stop_text', 'src', 'off_at', 'at_step'].forEach(function (k) { r[k] = x[k] == null ? null : x[k]; });
     r.name = String(r.name || 'без имени');
     r.phone = !!x.phone;
     r.female = !!x.female;
@@ -215,6 +219,8 @@
     return (a + b).toUpperCase();
   }
   function progressText(r) {
+    if (r.stop_text) return String(r.stop_text);
+    if (r.kind === 'start') return fem(r, 'Только запустил бота', 'Только запустила бота');
     if (r.kind === 'partial' && r.partial && r.partial.of) return 'Вопрос ' + Math.min((+r.partial.n || 0) + 1, r.partial.of) + ' из ' + r.partial.of;
     if (r.kind === 'viewer') return r.pct != null ? 'Видео ' + r.pct + '%' : fem(r, 'Открыл видео', 'Открыла видео');
     if (r.kind === 'request') return fem(r, 'Просился в канал без анкеты', 'Просилась в канал без анкеты');
@@ -650,7 +656,21 @@
     var q2 = q.charAt(0) === '@' ? q.slice(1) : q;
     return r.fname.indexOf(q) >= 0 || (!!r.fun && r.fun.indexOf(q2) >= 0) || r.q.indexOf(q) >= 0;
   }
-  function inFilter(r, f) { return f === 'all' ? true : f === 'nr' ? !r.st : r.st === f; }
+  function inFilter(r, f) {
+    if (f === 'all') return true;
+    if (f === 'nr') return !r.st;
+    if (f === 'off') return r.reach === 'no';
+    if (f.indexOf('at:') === 0) return r.at_step === f.slice(3);
+    return r.st === f;
+  }
+  // из «Цифр»: показать в «Людях» тех, кто остановился на шаге
+  function showStuck(k) {
+    haptic('select');
+    S.people.f = 'at:' + k; S.people.q = ''; S.people.step = 0; S.people.limit = 60;
+    if (P.input) { P.input.value = ''; P.clearBtn.hidden = true; }
+    S.scroll.people = 0;
+    go('people');
+  }
   function renderPeopleList() {
     if (!P.list) return;
     var now = nowS(), t0 = sod(now), pp = S.people;
@@ -664,7 +684,14 @@
     P.stepChips.forEach(function (b, i) { b.setAttribute('aria-pressed', pp.step === i ? 'true' : 'false'); });
 
     var list = base.filter(function (r) { return inFilter(r, pp.f); });
-    if (pp.f === 'nr') list.sort(function (a, b) { return (b.last || 0) - (a.last || 0); });
+    if (P.stopBar) { P.stopBar.remove(); P.stopBar = null; }
+    if (pp.f.indexOf('at:') === 0) {
+      P.stopBar = h('div', { class: 'stopbar' }, h('span', null, 'Последний шаг: ', h('b', null, STOP_LABEL[pp.f.slice(3)] || '')),
+        h('button', { class: 'chip', type: 'button', 'aria-pressed': 'true', onclick: function () {
+          haptic('select'); S.people.f = 'all'; renderPeopleList(); } }, 'Сбросить', icon('x', 14)));
+      P.top.appendChild(P.stopBar);
+    }
+    if (pp.f === 'nr' || pp.f === 'off' || pp.f.indexOf('at:') === 0) list.sort(function (a, b) { return (b.last || 0) - (a.last || 0); });
     else {
       list.sort(function (a, b) {
         var ao = overdue(a, t0) ? 0 : 1, bo = overdue(b, t0) ? 0 : 1;
@@ -707,9 +734,11 @@
     else meta = ''; // время неизвестно (например, заявка в канал до запуска CRM): не пишем «только что»
     var l2;
     if (!r.st) l2 = h('span', { class: 'hint fit' }, progressText(r));
+    else if (S.people.f === 'off' || S.people.f.indexOf('at:') === 0) l2 = [stepTag(r), h('span', { class: 'hint fit' }, progressText(r))];
     else if (r.st === 'old') l2 = [r.job ? h('span', { class: 'tag' }, r.job) : null, pill(r, t0),
       !r.job && r.hint ? h('span', { class: 'hint' }, r.hint) : null];
     else l2 = [stepTag(r), pill(r, t0)];
+    if (r.reach === 'no') l2 = [h('span', { class: 'tag off' }, 'бот выключен')].concat(l2 || []);
     return h('button', { class: 'prow', type: 'button', onclick: function () { openCard(r.uid); } }, av,
       h('span', { class: 'body' },
         h('span', { class: 'l1' }, h('span', { class: 'nm' }, r.name), meta ? h('span', { class: 'meta num' + cls }, meta) : null),
@@ -726,7 +755,7 @@
     clear(v);
     if (PREVIEW) v.appendChild(pvBadge());
     if (!nativeBack()) v.appendChild(h('button', { class: 'back', type: 'button', onclick: goBack }, icon('back', 22), 'Назад'));
-    ['qtop', 'head', 'stage', 'step', 'video', 'answers', 'contact', 'note', 'hist'].forEach(function (k) {
+    ['qtop', 'head', 'stage', 'path', 'step', 'video', 'answers', 'contact', 'note', 'hist'].forEach(function (k) {
       c.el[k] = h('div', { class: 'c-' + k }); v.appendChild(c.el[k]);
     });
     buildNote(c);
@@ -754,7 +783,6 @@
     clear(el.head);
     var meta = (r.un ? '@' + r.un : 'нет ника');
     if (r.kind === 'anketa' && r.at) meta += ' · анкета ' + fDateTime(r.at);
-    else if (!r.st && progressText(r)) meta += ' · ' + progressText(r);
     var badges = [];
     if (r.female) badges.push(h('span', { class: 'tag f' }, 'Созвон с сёстрами'));
     if (r.again > 0) badges.push(h('span', { class: 'tag' }, fem(r, 'Заполнил заново', 'Заполнила заново')));
@@ -771,6 +799,10 @@
         onclick: function () { openStageSheet(r.uid); } }, pill(r, t0, true), suffix ? h('span', { class: 'num' }, suffix) : null));
       if (r.st === 'lost' && r.reason) add(el.stage, h('p', { class: 'reason' }, r.reason));
     }
+
+    // путь: где человек остановился и чего не хватило
+    clear(el.path);
+    add(el.path, pathBlock(r, d));
 
     // слабая ступень
     clear(el.step);
@@ -868,6 +900,34 @@
       var sel = window.getSelection();
       return !!(sel && !sel.isCollapsed && sel.rangeCount && $('v-card').contains(sel.getRangeAt(0).commonAncestorContainer));
     } catch (e) { return false; }
+  }
+  var ISA_STEP = { voice: 1, call: 1, won: 1 };
+  var STATE_TXT = { no: 'нет', skip: 'не было', unknown: 'не знаю', miss: 'не до конца' };
+  function pathBlock(r, d) {
+    var p = d && d.path, stopText = (p && p.stop_text) || r.stop_text, out = [];
+    var off = (p && p.off_at) || r.off_at;
+    if (stopText || off) {
+      var done = !p ? r.st === 'won' : p.stop == null;
+      out.push(h('div', { class: 'card stopcard c-gap' + (off ? ' off' : done ? ' ok' : '') },
+        h('p', { class: 'k' }, done && !off ? 'Путь пройден' : 'Где остановился'),
+        stopText ? h('p', { class: 'stop-t' }, stopText) : null,
+        off ? h('p', { class: 'stop-off num' }, fem(r, 'Выключил бота', 'Выключила бота') + ' · ' + fDateTime(off)) : null));
+    }
+    if (!p || !Array.isArray(p.steps)) return out;
+    var rows = p.steps.filter(function (x) { return x && x.state !== 'skip'; }).map(function (x) {
+      var cls = x.state === 'done' ? 'ok' : x.k === p.stop ? 'here' : x.state === 'miss' ? 'miss' : '';
+      var mark = x.state === 'done' ? icon('check', 16) : x.k === p.stop ? h('i', { class: 'pdot' }) : h('i', { class: 'pdot e' });
+      var right = x.state === 'done' ? (x.ts ? fDateTime(x.ts) : '') :
+        x.k === p.stop ? (ISA_STEP[x.k] ? 'ждёт' : fem(r, 'не дошёл', 'не дошла')) : STATE_TXT[x.state] || '';
+      return h('li', { class: 'pstep ' + cls }, h('span', { class: 'pm' }, mark), h('span', { class: 'pl' }, String(x.label || '')),
+        right ? h('span', { class: 'pr num' }, right) : null);
+    });
+    out.push(h('h2', { class: 'c-h' }, 'Путь'));
+    var info = [];
+    if (p.src) info.push(h('div', { class: 'crow info' }, fem(r, 'Пришёл: ', 'Пришла: '), h('b', null, String(p.src))));
+    if (+p.rem > 0) info.push(h('div', { class: 'crow info' }, 'Бот напоминал: ', h('b', null, p.rem + ' ' + plural(+p.rem, 'раз', 'раза', 'раз'))));
+    out.push(h('div', { class: 'group' }, h('ol', { class: 'path' }, rows), info));
+    return out;
   }
   function ansGet(d, label) {
     if (!d || !Array.isArray(d.answers)) return '';
@@ -1535,35 +1595,62 @@
       if (!s.loading && !s.err) loadStats(s.days);
       return;
     }
-    // воронка
+    // воронка: от запуска бота до покупки
     var f = Array.isArray(d.funnel) ? d.funnel : [];
     v.appendChild(h('h2', { class: 'c-h' }, 'Воронка'));
     if (!f.length || !(+f[0].n > 0)) {
-      v.appendChild(h('div', { class: 'card' }, h('p', { class: 'blank' }, 'Видео ещё никто не открыл. Цифры появятся после первого поста.')));
+      v.appendChild(h('div', { class: 'card' }, h('p', { class: 'blank' }, 'За это время бота никто не запускал. Цифры появятся после первого поста.')));
     } else {
       var top = +f[0].n;
+      v.appendChild(h('p', { class: 'fn-hint' }, 'Нажми на «дальше не пошли», и увидишь этих людей'));
       v.appendChild(h('div', { class: 'group' }, f.map(function (x, i) {
-        var n = +x.n || 0, fill = h('i');
+        var n = +x.n || 0, fill = h('i'), stuck = +x.stuck || 0, offN = +x.off || 0;
         fill.style.width = Math.max(n ? 2 : 0, Math.round(n / top * 100)) + '%';
-        var prev = i ? +f[i - 1].n || 0 : 0;
-        return h('div', { class: 'fn' },
-          h('div', { class: 'fn-top' }, h('span', { class: 'fn-l' }, String(x.label || '')), h('span', { class: 'fn-n num' }, String(n))),
+        var meta = [];
+        if (i && x.pct != null) meta.push(h('span', null, x.pct + '% от прошлого шага'));
+        var row = h('div', { class: 'fn' },
+          h('div', { class: 'fn-top' }, h('span', { class: 'fn-l' }, String(x.label || STOP_LABEL[x.k] || '')), h('span', { class: 'fn-n num' }, String(n))),
           h('div', { class: 'bar' }, fill),
-          i ? h('p', { class: 'fn-p num' }, (prev ? Math.round(n / prev * 100) : 0) + '% от прошлого шага') : null);
+          meta.length ? h('p', { class: 'fn-p num' }, meta) : null);
+        if (stuck) {
+          row.appendChild(h('button', { class: 'fn-stuck num', type: 'button', onclick: function () { showStuck(x.k); } },
+            h('span', { class: 't' }, (STUCK_TXT[x.k] || 'Дальше не пошли: ') + stuck,
+              offN ? h('span', { class: 'off' }, ' · выключили бота: ' + offN) : null), icon('chev', 16)));
+        }
+        return row;
       })));
     }
     // плитки
-    var tiles = [tile(null, d.anketas, 'Анкет за период'), tile(null, d.old, 'До видео')];
+    var tiles = [tile(null, d.people, 'Людей за период'), tile(null, d.anketas, 'Анкет за период')];
+    if (d.off != null) tiles.push(tile('Выключили бота', d.off, d.off_anketa ? 'из них после анкеты: ' + d.off_anketa : ''));
+    if (d.channel && +d.channel.of > 0) tile2('Вошли в закрытый канал', d.channel['in'] + ' из ' + d.channel.of, 'после анкеты');
     if (d.voice_hours != null && isFinite(d.voice_hours)) tile2('Голосовое в среднем через', fmtHours(+d.voice_hours), 'после анкеты');
-    tiles.push(tile('Бросили анкету на середине', d.partial, '(бот напоминает сам)'));
+    tiles.push(tile(null, d.old, 'До видео'));
     function tile(k, n, label) {
-      if (k) return h('div', { class: 'tile' }, h('p', { class: 'tile-k' }, k), h('p', { class: 'tile-n num' }, String(+n || 0)), h('p', { class: 'tile-s' }, label));
+      if (k) return h('div', { class: 'tile' }, h('p', { class: 'tile-k' }, k), h('p', { class: 'tile-n num' }, String(+n || 0)), label ? h('p', { class: 'tile-s' }, label) : null);
       return h('div', { class: 'tile' }, h('p', { class: 'tile-k' }, label), h('p', { class: 'tile-n num' }, String(+n || 0)));
     }
     function tile2(k, val, s2) {
       tiles.push(h('div', { class: 'tile' }, h('p', { class: 'tile-k' }, k), h('p', { class: 'tile-n num' }, val), h('p', { class: 'tile-s' }, s2)));
     }
     v.appendChild(h('div', { class: 'tiles c-gap' }, tiles));
+    // где бросают анкету, где уходят с видео, откуда пришли
+    bars('Где бросают анкету', 'На каком вопросе остановились', d.quit_q);
+    bars('Где уходят с видео', 'До скольких процентов досмотрели', d.quit_video);
+    bars('Откуда пришли', null, d.src);
+    function bars(title, sub, list) {
+      list = Array.isArray(list) ? list.filter(function (x) { return x && +x.n > 0; }) : [];
+      if (!list.length) return;
+      var mx = Math.max.apply(null, list.map(function (x) { return +x.n; }).concat([1]));
+      v.appendChild(h('h2', { class: 'c-h' }, title));
+      if (sub) v.appendChild(h('p', { class: 'fn-hint' }, sub));
+      v.appendChild(h('div', { class: 'group' }, list.map(function (x) {
+        var fill = h('i');
+        fill.style.width = Math.round(+x.n / mx * 100) + '%';
+        return h('div', { class: 'srow wide' }, h('span', { class: 'lb' }, String(x.label || '')), h('div', { class: 'bar' }, fill),
+          h('span', { class: 'n num' }, String(+x.n)));
+      })));
+    }
     // слабые ступени
     var steps = Array.isArray(d.steps) ? d.steps.slice(0, 6) : [];
     if (steps.length) {
@@ -1750,6 +1837,8 @@
         }
       }
       if (r.kind === 'partial') answers = answers.slice(0, r.partial ? r.partial.n + 1 : 3);
+      var mp = mockPath(r);
+      r.stop = mp.stop; r.stop_text = mp.stop_text; r.src = mp.src; r.at_step = mp.last; r.off_at = r.reach === 'no' ? (r.last || now0) - HOUR : null;
       var block = (answers.filter(function (a) { return a[0] === 'Что мешает расти / потолок'; })[0] || [0, ''])[1];
       r.hint = (why || block).slice(0, 90);
       r.q = [r.name, r.un || ''].concat(answers.map(function (a) { return a[1]; })).join(' ').toLowerCase();
@@ -1758,10 +1847,57 @@
       det[r.uid] = {
         answers: answers, step_why: why, phone: r.phone ? '+7 000 000-00-' + pad(n) : null, note: '',
         history: r.again ? [{ at: r.at - 16 * DAY, answers: answers.slice(0, 6) }] : [],
-        video: r.pct != null ? { pct: r.pct, opened: (r.at || now0) - 2 * HOUR, watched: r.pct >= 90 ? (r.at || now0) - HOUR : null } : null
+        video: r.pct != null ? { pct: r.pct, opened: (r.at || now0) - 2 * HOUR, watched: r.pct >= 90 ? (r.at || now0) - HOUR : null } : null,
+        path: { steps: mp.steps, stop: mp.stop, stop_text: mp.stop_text, src: mp.src, off_at: r.off_at, rem: r.kind === 'anketa' ? 0 : 2 }
       };
       evs[r.uid] = [];
       return r;
+    }
+    // путь для примера: так же, как считает сервер (crm._path), только по полям примера
+    function mockPath(r) {
+      var t = r.at || now0, vp = r.pct != null || !!r.step || r.kind === 'start';
+      var keys = ['start', 'video', 'watched', 'began', 'anketa', 'channel', 'voice', 'call', 'won'];
+      var lab = ['Запустил бота', 'Открыл видео', 'Досмотрел видео', 'Начал анкету', 'Заполнил анкету', 'Вошёл в закрытый канал',
+        'Голосовое от тебя', 'Созвон', 'Купил'];
+      var st = r.stage || (r.kind === 'anketa' ? (r.step ? 'new' : 'old') : null);
+      var done = { start: r.kind !== 'request', video: r.pct != null, watched: r.pct != null && r.pct >= 90,
+        began: r.kind === 'anketa' || r.kind === 'partial', anketa: r.kind === 'anketa', channel: r.chan === 'in',
+        voice: !!r.voice_at, call: !!r.call_at || st === 'think' || st === 'won', won: st === 'won' };
+      var ts = { start: t - 3 * HOUR, video: t - 2 * HOUR, watched: t - HOUR, began: t - 20 * 60, anketa: t, channel: t + 60,
+        voice: r.voice_at, call: r.call_at, won: t + 5 * DAY };
+      var state = {};
+      keys.forEach(function (k) {
+        state[k] = (k === 'video' || k === 'watched') && !vp ? 'skip' : done[k] ? 'done' : (k === 'channel' && r.kind === 'anketa' && !r.step) ? 'unknown' : 'no';
+      });
+      var far = -1;
+      keys.forEach(function (k, i) { if (state[k] === 'done') far = i; });
+      keys.slice(0, Math.max(far, 0)).forEach(function (k) { if (state[k] === 'no') state[k] = k === 'watched' && r.pct != null ? 'miss' : 'unknown'; });
+      var stop = null;
+      keys.slice(far + 1).some(function (k) { if (state[k] === 'no') { stop = k; return true; } return false; });
+      var g = function (m, f) { return r.female ? f : m; };
+      var text = {
+        start: g('Просился в закрытый канал, бота не запускал', 'Просилась в закрытый канал, бота не запускала'),
+        video: g('Запустил бота, видео не открыл', 'Запустила бота, видео не открыла'),
+        watched: g('Смотрел видео и ушёл на ', 'Смотрела видео и ушла на ') + r.pct + '%',
+        began: g('Досмотрел видео, анкету не начал', 'Досмотрела видео, анкету не начала'),
+        anketa: g('Бросил анкету', 'Бросила анкету') + (r.partial ? ' на вопросе ' + (r.partial.n + 1) + ' из ' + r.partial.of + ': «Доход»' : ''),
+        channel: g('Заполнил анкету, в закрытый канал не вошёл', 'Заполнила анкету, в закрытый канал не вошла'),
+        voice: 'Ждёт твоё голосовое', call: 'Голосовое ушло, созвона пока нет',
+        won: st === 'think' ? 'Думает после созвона' : st === 'lost' ? 'Не сейчас' + (r.reason ? ': ' + r.reason : '') : st === 'call' ? 'Созвон назначен' : 'Созвон был, итога нет'
+      }[stop] || (stop == null && far === keys.length - 1 ? g('Купил', 'Купила') : null);
+      var last = null;
+      ['start', 'video', 'watched', 'began', 'anketa', 'voice', 'call', 'won'].forEach(function (k) {
+        var i = keys.indexOf(k);
+        if (state[k] === 'skip' || !(i <= far || state[k] === 'done')) return;
+        last = k;
+      });
+      return {
+        last: last, stop: stop, stop_text: text, src: r.kind === 'request' ? null : ['Кнопка под постом в канале', 'Метка в ссылке: reels5', 'Просто нажал «Старт»'][r.uid % 3],
+        steps: keys.map(function (k, i) {
+          return { k: k, label: r.female ? lab[i].replace(/л$/, 'ла').replace('Вошёл', 'Вошла').replace(/л (\S+)$/, 'ла $1') : lab[i],
+            state: state[k], ts: state[k] === 'done' ? ts[k] || null : null };
+        })
+      };
     }
     var soon = Math.floor((now0 + 90 * 60) / 1800) * 1800;
     if (soon >= t0 + DAY) soon = now0 - 30 * 60;
@@ -1791,6 +1927,9 @@
     addRow({ kind: 'request', at: null, last: now0 - 26 * HOUR, chan: 'wait', female: true });                                                               // 24
     addRow({ stage: 'talk', step: 3, at: now0 - 4 * DAY, voice_at: now0 - 3 * DAY, next_at: t0 + 2 * DAY + 10 * HOUR, un: 'primer_25', pct: 99 });        // 25
     addRow({ kind: 'request', at: null, last: null, chan: 'wait' });                                                                                         // 26 заявка без времени
+    addRow({ kind: 'start', at: now0 - 2 * HOUR, last: now0 - 2 * HOUR, reach: 'no' });                                                                      // 27 только «Старт», выключил бота
+    addRow({ kind: 'start', at: now0 - 30 * 60, last: now0 - 30 * 60, reach: 'yes', un: 'primer_28' });                                                      // 28 только «Старт»
+    addRow({ kind: 'viewer', pct: 12, at: null, last: now0 - 5 * HOUR, reach: 'no' });                                                                       // 29 ушёл с видео, выключил
 
     function find(uid) { return rows.filter(function (r) { return r.uid === uid; })[0]; }
     function stageNow(r) { return stageOf(norm(r)); }
@@ -1858,21 +1997,31 @@
     }
     function stats(days, now) {
       var from = days ? now - days * DAY : 0;
-      var c = rows.filter(function (r) { return det[r.uid].video && det[r.uid].video.opened >= from; });
-      var f = [
-        ['Открыли видео', c.length],
-        ['Досмотрели', c.filter(function (r) { return det[r.uid].video.watched; }).length],
-        ['Анкета', c.filter(function (r) { return r.kind === 'anketa'; }).length],
-        ['Голосовое', c.filter(function (r) { return r.voice_at; }).length],
-        ['Созвон', c.filter(function (r) { return r.call_at || r.stage === 'won' || r.stage === 'think'; }).length],
-        ['Купили', c.filter(function (r) { return r.stage === 'won'; }).length]
-      ];
-      for (var i = 1; i < f.length; i++) f[i][1] = Math.min(f[i][1], f[i - 1][1]);
+      var c = rows.filter(function (r) { return (r.at || r.last || 0) >= from; });
+      var keys = ['start', 'video', 'watched', 'began', 'anketa', 'voice', 'call', 'won'];
+      function reached(r, k) { return !!r.at_step && keys.indexOf(r.at_step) >= keys.indexOf(k); }
+      function applies(r, k) { return !((k === 'video' || k === 'watched') && det[r.uid].path.steps[1].state === 'skip'); }
+      var f = keys.map(function (k, i) {
+        var app = c.filter(function (r) { return applies(r, k); });
+        var n = app.filter(function (r) { return reached(r, k); }).length, base = 0;
+        if (i) base = app.filter(function (r) {
+          for (var j = i - 1; j >= 0; j--) if (applies(r, keys[j])) return reached(r, keys[j]);
+          return false;
+        }).length;
+        var stuck = app.filter(function (r) { return r.at_step === k && k !== 'won'; });
+        return { k: k, label: STOP_LABEL[k], n: n, pct: i && base ? Math.round(n / base * 100) : null,
+          stuck: stuck.length, off: stuck.filter(function (r) { return r.reach === 'no'; }).length };
+      });
       var an = rows.filter(function (r) { return r.kind === 'anketa' && (r.at || 0) >= from; });
       var steps = [0, 0, 0, 0, 0, 0];
       an.forEach(function (r) { if (r.step) steps[r.step - 1]++; });
       return {
-        funnel: f.map(function (x) { return { label: x[0], n: x[1] }; }),
+        funnel: f, people: c.length, off: c.filter(function (r) { return r.reach === 'no'; }).length,
+        off_anketa: c.filter(function (r) { return r.reach === 'no' && r.kind === 'anketa'; }).length,
+        channel: { 'in': c.filter(function (r) { return r.chan === 'in'; }).length, of: an.length },
+        quit_q: [{ label: 'Доход', n: 1 }, { label: 'Цель и срок', n: 2 }, { label: 'Что мешает расти / потолок', n: 1 }],
+        quit_video: [{ label: 'до 10%', n: 0 }, { label: '10–25%', n: 1 }, { label: '25–50%', n: 1 }, { label: '50–75%', n: 1 }, { label: '75–90%', n: 1 }],
+        src: [{ label: 'Кнопка под постом в канале', n: 9 }, { label: 'Метка в ссылке: reels5', n: 9 }, { label: 'Просто нажал «Старт»', n: 8 }],
         anketas: an.length, old: rows.filter(function (r) { return stageNow(r) === 'old'; }).length,
         partial: rows.filter(function (r) { return r.kind === 'partial'; }).length, voice_hours: 7.5, steps: steps
       };
@@ -1887,7 +2036,7 @@
         else {
           var l = clone(r), d = det[r.uid];
           l.answers = d.answers; l.phone = d.phone; l.history = d.history; l.note = d.note; l.video = d.video; l.events = events(r);
-          l.step_why = d.step_why;
+          l.step_why = d.step_why; l.path = d.path;
           res = okRes({ lead: JSON.parse(JSON.stringify(l)) });
         }
       } else if (path === 'update') res = update(b, now);
