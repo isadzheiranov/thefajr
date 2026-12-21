@@ -102,10 +102,10 @@ details[open] summary:after{transform:rotate(225deg);margin-top:4px}
 .hide{display:none!important}
 .small{font-size:14px;color:var(--muted);text-align:center;margin-top:18px}
 .link{appearance:none;background:none;border:0;color:var(--accent);font-weight:600;font-size:14px;line-height:1.4;cursor:pointer;padding:6px;text-decoration:underline;text-underline-offset:3px}
-.yt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:18px;
+.yt{position:absolute;inset:0;cursor:pointer;
   background:linear-gradient(rgba(11,11,12,.45),rgba(11,11,12,.7)),url(cover.jpg) center/cover no-repeat,#0b0b0c}
-.yt .go{appearance:none;border:0;border-radius:16px;background:#ff0033;color:#fff;font-weight:800;font-size:17px;line-height:1;padding:16px 22px;display:flex;align-items:center;gap:10px;cursor:pointer;box-shadow:0 8px 28px rgba(0,0,0,.5)}
-.yt .go:active{transform:scale(.97)}
+.ytgo{appearance:none;border:0;width:100%;margin-top:12px;border-radius:14px;background:#ff0033;color:#fff;font-weight:800;font-size:17px;line-height:1;min-height:54px;display:flex;align-items:center;justify-content:center;gap:10px;cursor:pointer}
+.ytgo:active{transform:scale(.98)}
 .yt small{color:#e7e7ea;font-size:14px;max-width:300px;line-height:1.4}
 .toast{position:fixed;left:50%;bottom:calc(var(--safe-bot) + 24px);transform:translate(-50%,20px);background:#26262b;color:var(--text);border:1px solid #34343a;padding:10px 16px;border-radius:12px;font-size:14.5px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
 .toast.on{opacity:1;transform:translate(-50%,0)}
@@ -592,11 +592,16 @@ body.fs .fs-x{display:block}
     }
     $('ph').classList.add('hide'); $('ctl').classList.add('hide');
     var box = document.createElement('div'); box.className = 'yt';
-    box.innerHTML = '<button class="go" type="button" id="ytGo"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>Смотреть на YouTube</button>'
-      + '<small id="ytNote">Видео откроется в YouTube. Досмотришь и закроешь его, и вернёшься сюда за анкетой</small>';
+    // фон: обложка этого видео на YouTube (под ней старая обложка, если картинка YouTube не загрузится)
+    box.style.backgroundImage = 'url(https://i.ytimg.com/vi/' + id + '/maxresdefault.jpg),url(https://i.ytimg.com/vi/' + id + '/hqdefault.jpg),url(cover.jpg)';
+    box.style.backgroundSize = 'cover'; box.style.backgroundPosition = 'center'; box.style.backgroundRepeat = 'no-repeat';
     $('playerBox').appendChild(box);
+    box.addEventListener('click', function(){ ytOpen(0); });   // по обложке тоже открывается
+    var go = document.createElement('button'); go.type = 'button'; go.className = 'ytgo'; go.id = 'ytGo';
+    go.innerHTML = '<svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>Смотреть на YouTube';
+    $('playerBox').parentNode.insertBefore(go, $('fsExit'));
     $('ytGo').addEventListener('click', function(){ ytOpen(0); });
-    $('lead').textContent = 'Видео на 31 минуту, смотришь его в YouTube. Главы есть и там, и здесь, ниже. Вернёшься сюда, и откроется анкета.';
+    $('lead').textContent = 'Видео на 31 минуту, откроется в YouTube. Досмотришь, закроешь YouTube и вернёшься сюда: тут откроется анкета.';
     $('f1').querySelector('span').textContent = 'В YouTube. Когда досмотришь, закрой его и вернись сюда';
     $('lockTxt').textContent = 'Анкета откроется, когда посмотришь видео в YouTube';
     // главы: нажал, и YouTube открылся с этого места
@@ -637,16 +642,17 @@ body.fs .fs-x{display:block}
     }
     if (LOCAL){ loadChapters().then(function(){ startPlayer(qs.get('v')); }); return; }
     if (!initData) return noTelegram();
-    playerScript().catch(function(){});
+    var ytQ = YT_RE.test(qs.get('yt') || '') ? qs.get('yt') : '';
+    if (!ytQ) playerScript().catch(function(){});
     state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
     var chapters = loadChapters();
-    if (YT_RE.test(qs.get('yt') || '')) ytMode(qs.get('yt'));   // бот положил id YouTube в адрес: сразу туда
+    if (ytQ) ytMode(ytQ);   // бот положил id YouTube в адрес: сразу туда, Kinescope не грузим
     else if (VID_RE.test(qs.get('v') || '')) chapters.then(function(){ startPlayer(qs.get('v')); });
     // fb=1 в адресе: у бота есть запасное видео, его можно попросить в чат даже без связи с сервером
     var fbBtn = qs.get('fb') === '1' ? '<button class="link" id="fb3">Пришли видео в чат</button>' : '';
     function fbWire(){ var b = $('fb3'); if (b) b.onclick = function(){ toBot('chat'); }; }
     call('open', {n: qs.get('n') || ''}).then(function(r){
-      if (r._status === 403){ ph('<b>Не получилось проверить вход</b><span>Закрой окно и открой видео заново из Telegram.</span>' + fbBtn); return fbWire(); }
+      if (r._status === 403){ if (yt.id) return; ph('<b>Не получилось проверить вход</b><span>Закрой окно и открой видео заново из Telegram.</span>' + fbBtn); return fbWire(); }
       if (!r.ok) throw new Error('open');
       BOT = r.bot || BOT;
       state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
@@ -664,7 +670,7 @@ body.fs .fs-x{display:block}
       if (!r.video && !started) return ph('<b>Видео скоро появится здесь</b><span>Загляни чуть позже.</span>');
       chapters.then(function(){ startPlayer(r.video); seekSaved(); });
     }).catch(function(){
-      if (started) return;  // видео уже играет, цифры просто не дошли
+      if (started || yt.id) return;  // видео уже играет (или ждёт в YouTube), цифры просто не дошли
       ph('<b>Нет связи</b><span>Проверь интернет и попробуй ещё раз.</span><button class="btn g" style="width:auto;min-height:44px" id="retry">Повторить</button>' + fbBtn);
       fbWire();
       $('retry').onclick = function(){ ph('<div class="spin"></div><span>Загружаю видео…</span>'); boot(); };
