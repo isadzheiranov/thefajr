@@ -590,6 +590,7 @@ body.fs .fs-x{display:block}
       // Telegram в браузере держит окно в рамке, а YouTube в рамке не открывается: новая вкладка
       try{ tg.openLink(url); }catch(e){ location.href = url; }
       $('ytsplashText').textContent = 'Если видео не открылось, жми «Открыть ещё раз»';
+      var sp = document.querySelector('.ytsplash .spin'); if (sp) sp.classList.add('hide');
       var b = $('ytAgain'); b.classList.remove('hide'); b.onclick = function(){ try{ tg.openLink(url); }catch(e){ location.href = url; } };
     };
     var event = function(again){
@@ -610,10 +611,14 @@ body.fs .fs-x{display:block}
       setTimeout(once, 1500);
     };
     // бот ещё не может написать (не нажимал «Старт»): без разрешения анкета после видео не придёт
-    if (r && r.ok && !r.write && initData){
-      return askWrite().then(function(ok){
+    if (r && r.ok && !r.write && !r.done && initData){   // анкета уже есть: писать ему не нужно
+      // окно разрешения могут не заметить: через 25 с идём в YouTube, событие всё равно отправим
+      var wait = new Promise(function(res){ setTimeout(function(){ res(null); }, 25000); });
+      return Promise.race([askWrite(), wait]).then(function(ok){
+        if (ok === null) return event(true);
         if (!ok) return toBot('');   // отказал: в чат бота, там «Старт» и кнопка видео
-        call('write').then(event, event);
+        var next = function(){ event(true); };
+        call('write').then(next, next);
       });
     }
     event();

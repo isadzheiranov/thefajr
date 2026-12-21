@@ -589,7 +589,7 @@
   function voiceRow(r, now) {
     var w = waitInfo(now - (r.at || now));
     var small = [];
-    if (r.yt) small.push(fem(r, 'смотрел на YouTube', 'смотрела на YouTube'));
+    if (r.yt) small.push(fem(r, 'ушёл смотреть на YouTube', 'ушла смотреть на YouTube'));
     else if (r.pct != null) small.push('видео ' + r.pct + '%');
     if (r.again > 0) small.push(fem(r, 'Заполнил заново', 'Заполнила заново'));
     if (r.dm_in) small.push(fem(r, 'написал ', 'написала ') + (r.dm_in === 'razbor' ? '«РАЗБОР»' : '«СОЗВОН»') + ' в личку');
@@ -845,7 +845,8 @@
           + (vd && vd.yt ? ', потом YouTube' : ''))));
     } else if (r.yt) {
       add(el.video, h('div', { class: 'vrow' }, h('span', { class: 'vtxt' },
-        fem(r, 'Видео: смотрел на YouTube, сколько, не видно', 'Видео: смотрела на YouTube, сколько, не видно'))));
+        fem(r, 'Видео: ушёл смотреть на YouTube, сколько смотрел, не видно',
+          'Видео: ушла смотреть на YouTube, сколько смотрела, не видно'))));
     }
 
     // ответы: пересобираем, только когда они поменялись, иначе обновление раз в минуту
