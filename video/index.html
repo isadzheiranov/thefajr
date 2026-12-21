@@ -102,6 +102,11 @@ details[open] summary:after{transform:rotate(225deg);margin-top:4px}
 .hide{display:none!important}
 .small{font-size:14px;color:var(--muted);text-align:center;margin-top:18px}
 .link{appearance:none;background:none;border:0;color:var(--accent);font-weight:600;font-size:14px;line-height:1.4;cursor:pointer;padding:6px;text-decoration:underline;text-underline-offset:3px}
+.yt{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:18px;
+  background:linear-gradient(rgba(11,11,12,.45),rgba(11,11,12,.7)),url(cover.jpg) center/cover no-repeat,#0b0b0c}
+.yt .go{appearance:none;border:0;border-radius:16px;background:#ff0033;color:#fff;font-weight:800;font-size:17px;line-height:1;padding:16px 22px;display:flex;align-items:center;gap:10px;cursor:pointer;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+.yt .go:active{transform:scale(.97)}
+.yt small{color:#e7e7ea;font-size:14px;max-width:300px;line-height:1.4}
 .toast{position:fixed;left:50%;bottom:calc(var(--safe-bot) + 24px);transform:translate(-50%,20px);background:#26262b;color:var(--text);border:1px solid #34343a;padding:10px 16px;border-radius:12px;font-size:14.5px;opacity:0;transition:.25s;pointer-events:none;z-index:50}
 .toast.on{opacity:1;transform:translate(-50%,0)}
 /* полный экран через Telegram: плеер на всё окно */
@@ -325,7 +330,7 @@ body.fs .fs-x{display:block}
       li.innerHTML = '<span class="t"></span><span class="x"></span><span class="ok">✓</span>';
       li.querySelector('.t').textContent = fmt(c.position);
       li.querySelector('.x').textContent = c.title;
-      li.addEventListener('click', function(){ goTo(c.position); });
+      li.addEventListener('click', function(){ goTo(c.position); });   // goTo меняется в режиме YouTube
       ol.appendChild(li);
     });
     $('chap').classList.remove('hide');
@@ -350,13 +355,13 @@ body.fs .fs-x{display:block}
     var lis = $('chapList').children;
     for (var j=0;j<lis.length;j++) lis[j].classList.toggle('cur', j === idx);
   }
-  function goTo(t){
+  var goTo = function(t){
     if (!player) return;
     state.prevT = null;
     Promise.resolve().then(function(){ return player.seekTo(t); }).then(function(){ return player.play(); }).catch(function(){});
     var box = $('playerBox'); if (box.getBoundingClientRect().top < 0) box.scrollIntoView({behavior:'smooth', block:'start'});
     haptic('success');
-  }
+  };
   function loadChapters(){
     return fetch('chapters.json?v=' + Math.floor(Date.now()/600000), {cache:'no-store'})
       .then(function(r){ return r.ok ? r.json() : []; })
@@ -535,6 +540,69 @@ body.fs .fs-x{display:block}
       .catch(playerFailed);
   }
 
+  // ------------------------------------------------ урок на YouTube: окно открывает приложение YouTube
+  // Как у Пырикова: «Открываю YouTube…», человек смотрит там, закрывает YouTube и возвращается сюда.
+  // Сколько смотрел, бот не видит, поэтому считаем время, пока окно было скрыто после перехода в YouTube.
+  var YT_DUR = 1871, YT_UNLOCK = 50;   // 31:11; анкета, когда в YouTube провёл половину длины видео (это 2x целиком)
+  var yt = {id:'', away:0, leftAt:0};
+  function ytKey(){ return 'yt1_' + (state.uid || 0); }
+  function ytSave(){
+    var t = JSON.stringify({a: Math.round(yt.away), l: yt.leftAt});
+    try{ localStorage.setItem(ytKey(), t); }catch(e){}
+    try{ if (tg && tg.CloudStorage && ver('6.9')) tg.CloudStorage.setItem(ytKey(), t); }catch(e){}
+  }
+  function ytLoad(t){ try{ var o = JSON.parse(t); if (o && o.a > yt.away) yt.away = o.a; if (o && o.l && !yt.leftAt) yt.leftAt = o.l; }catch(e){} }
+  function ytBack(){
+    // вернулся из YouTube: время снаружи, но не больше длины видео за один заход и не старше 6 часов
+    if (!yt.leftAt) return;
+    var d = (Date.now() - yt.leftAt) / 1000;
+    yt.leftAt = 0;
+    if (d > 20 && d < 6 * 3600) yt.away += Math.min(d, YT_DUR);
+    ytSave(); ytPct(true);
+  }
+  function ytPct(back){
+    var est = Math.min(100, yt.away * 100 / YT_DUR);
+    if (est >= YT_UNLOCK){
+      if (!state.unlocked && !state.done) unlock(!back);
+      state.pct = Math.max(state.pct, 90);   // для дожимов и CRM: «досмотрел» (по времени в YouTube)
+    } else if (est > state.pct) state.pct = est;
+    showYtPct(est);
+    sendProgress(true);
+  }
+  function showYtPct(est){
+    var t = $('barTxt'), m = Math.round(yt.away / 60);
+    $('barFill').style.width = Math.min(100, Math.max(est, state.pct)) + '%';
+    if (state.unlocked || state.pct >= 90){ t.textContent = 'Видео посмотрено ✓'; t.classList.add('ok'); $('barFill').style.width = '100%'; }
+    else t.textContent = m ? 'В YouTube ' + m + ' мин' : 'Ещё не смотрел';
+  }
+  function ytUrl(sec){ return 'https://youtu.be/' + yt.id + (sec ? '?t=' + Math.floor(sec) : ''); }
+  function ytOpen(sec){
+    yt.leftAt = Date.now(); ytSave();
+    beacon('event', {e:'yt'});
+    try{ tg.openLink(ytUrl(sec)); }catch(e){ location.href = ytUrl(sec); }
+  }
+  function ytMode(id){
+    yt.id = id;
+    try{ ytLoad(localStorage.getItem(ytKey())); }catch(e){}
+    if (tg && tg.CloudStorage && ver('6.9')){
+      try{ tg.CloudStorage.getItem(ytKey(), function(err, t){ if (!err && t){ ytLoad(t); ytPct(false); } }); }catch(e){}
+    }
+    $('ph').classList.add('hide'); $('ctl').classList.add('hide');
+    var box = document.createElement('div'); box.className = 'yt';
+    box.innerHTML = '<button class="go" type="button" id="ytGo"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M8 5v14l11-7z"/></svg>Смотреть на YouTube</button>'
+      + '<small id="ytNote">Видео откроется в YouTube. Досмотришь и закроешь его, и вернёшься сюда за анкетой</small>';
+    $('playerBox').appendChild(box);
+    $('ytGo').addEventListener('click', function(){ ytOpen(0); });
+    $('lead').textContent = 'Видео на 31 минуту, смотришь его в YouTube. Главы есть и там, и здесь, ниже. Вернёшься сюда, и откроется анкета.';
+    $('f1').querySelector('span').textContent = 'В YouTube. Когда досмотришь, закрой его и вернись сюда';
+    $('lockTxt').textContent = 'Анкета откроется, когда посмотришь видео в YouTube';
+    // главы: нажал, и YouTube открылся с этого места
+    goTo = function(t){ ytOpen(t); };
+    document.addEventListener('visibilitychange', function(){ if (!document.hidden) ytBack(); });
+    try{ tg.onEvent('activated', ytBack); }catch(e){}
+    ytBack(); ytPct(false);
+  }
+
   // ------------------------------------------------ старт
   function noTelegram(){
     $('barRow').classList.add('hide'); $('cta').classList.add('hide');
@@ -550,6 +618,9 @@ body.fs .fs-x{display:block}
   // проверка на своём компьютере (localhost): видео играет без Telegram, ничего на сервер не шлёт
   var LOCAL = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && VID_RE.test(qs.get('v') || '');
   function boot(){
+    if (preview === 'yt'){
+      loadChapters(); ytMode('xxxxxxxxxxx'); return;
+    }
     if (preview){
       $('ph').innerHTML = '<b>Здесь будет видео</b><span>Режим проверки вида страницы</span>';
       $('ctl').classList.remove('hide');
@@ -585,6 +656,7 @@ body.fs .fs-x{display:block}
         $('cta').classList.add('hide');
         $('lead').textContent = 'Видео на 31 минуту. Пересматривай, сколько нужно.';
       }
+      if (r.yt && !started) return ytMode(r.yt);
       if (!r.video && !started) return ph('<b>Видео скоро появится здесь</b><span>Загляни чуть позже.</span>');
       chapters.then(function(){ startPlayer(r.video); seekSaved(); });
     }).catch(function(){
