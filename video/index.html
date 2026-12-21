@@ -598,7 +598,12 @@ body.fs .fs-x{display:block}
     };
     // окно разрешения могут не заметить: ждём ответа не дольше 25 с (null)
     var askOrWait = function(){
-      return Promise.race([askWrite(), new Promise(function(res){ setTimeout(function(){ res(null); }, 25000); })]);
+      var ask = askWrite();
+      return Promise.race([ask, new Promise(function(res){ setTimeout(function(){ res(null); }, 25000); })]).then(function(ok){
+        // ответил позже 25 с, а окно ещё живо (Telegram в браузере): кнопка анкеты всё равно придёт в чат
+        if (ok === null) ask.then(function(late){ if (late && initData) call('write').then(function(){ beacon('event', {e:'yt', again:1}); }, function(){}); });
+        return ok;
+      });
     };
     var event = function(again){
       var done = false, once = function(){ if (!done){ done = true; leave(); } };
