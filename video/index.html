@@ -584,8 +584,11 @@ body.fs .fs-x{display:block}
     var sec = r && r.sec >= 30 && (r.pct || 0) < UNLOCK ? Math.floor(r.sec) : 0;
     var url = 'https://www.youtube.com/watch?v=' + yt.id + (sec ? '&t=' + sec + 's' : '');
     var web = /^web/.test((tg && tg.platform) || '');
+    var evOk = false;   // сервер записал переход (шаг «ушёл в YouTube»)
     var leave = function(){
       ytBare();
+      // переход не записан (сервер ответил «не может писать» или не успел): записываем шаг вдогонку
+      if (!evOk && initData) beacon('event', {e:'yt', again:1});
       if (!web) return location.replace(url);
       // Telegram в браузере держит окно в рамке, а YouTube в рамке не открывается: новая вкладка
       try{ tg.openLink(url); }catch(e){ location.href = url; }
@@ -593,15 +596,21 @@ body.fs .fs-x{display:block}
       var sp = document.querySelector('.ytsplash .spin'); if (sp) sp.classList.add('hide');
       var b = $('ytAgain'); b.classList.remove('hide'); b.onclick = function(){ try{ tg.openLink(url); }catch(e){ location.href = url; } };
     };
+    // окно разрешения могут не заметить: ждём ответа не дольше 25 с (null)
+    var askOrWait = function(){
+      return Promise.race([askWrite(), new Promise(function(res){ setTimeout(function(){ res(null); }, 25000); })]);
+    };
     var event = function(again){
       var done = false, once = function(){ if (!done){ done = true; leave(); } };
       // сначала записываем переход (бот положит в чат кнопку анкеты), но сервер ждём не дольше 1,5 с
-      if (initData) call('event', {e:'yt'}).then(function(res){
+      if (initData) call('event', {e:'yt', again: again ? 1 : 0}).then(function(res){
+        if (res && res.ok && (!res.cant || again)) evOk = true;
         // бот не смог написать (например, «Старт» был только в старом боте): просим разрешение и пробуем ещё раз
         if (res && res.cant && !again && !done){
           done = true;
-          return askWrite().then(function(ok){
-            if (!ok) return toBot('');
+          return askOrWait().then(function(ok){
+            if (ok === null) return leave();
+            if (!ok) return toBot('');   // отказал: в чат бота, шаг «ушёл в YouTube» не пишем
             var next = function(){ event(true); };
             call('write').then(next, next);
           });
@@ -612,9 +621,7 @@ body.fs .fs-x{display:block}
     };
     // бот ещё не может написать (не нажимал «Старт»): без разрешения анкета после видео не придёт
     if (r && r.ok && !r.write && !r.done && initData){   // анкета уже есть: писать ему не нужно
-      // окно разрешения могут не заметить: через 25 с идём в YouTube, событие всё равно отправим
-      var wait = new Promise(function(res){ setTimeout(function(){ res(null); }, 25000); });
-      return Promise.race([askWrite(), wait]).then(function(ok){
+      return askOrWait().then(function(ok){
         if (ok === null) return event(true);
         if (!ok) return toBot('');   // отказал: в чат бота, там «Старт» и кнопка видео
         var next = function(){ event(true); };

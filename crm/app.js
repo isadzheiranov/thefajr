@@ -183,6 +183,10 @@
     if (!r.kind || r.kind === 'anketa') return r.step ? 'new' : 'old';
     return null; // «Не дошли»: без этапа
   }
+  function ytText(r, cap) {
+    var t = r.yt === 'label' ? fem(r, 'пришёл с YouTube', 'пришла с YouTube') : fem(r, 'ушёл смотреть на YouTube', 'ушла смотреть на YouTube');
+    return cap ? t.charAt(0).toUpperCase() + t.slice(1) : t;
+  }
   function norm(x) {
     var r = {};
     ['uid', 'ref', 'kind', 'name', 'un', 'stage', 'at', 'again', 'step', 'hint', 'pct', 'voice_at', 'call_at', 'next_at', 'ask_at',
@@ -190,7 +194,8 @@
     r.name = String(r.name || 'без имени');
     r.bot = x.bot && typeof x.bot === 'object' && x.bot.text ? { st: String(x.bot.st || ''), text: String(x.bot.text) } : null;
     r.dm_said = !!x.dm_said;
-    r.yt = !!x.yt;   // смотрел на YouTube: процента нет
+    // label: пришёл с YouTube (смотрел там до бота), open: окно отправило его в YouTube. Процента нет в обоих
+    r.yt = x.yt === 'label' || x.yt === 'open' ? x.yt : x.yt === true ? 'open' : null;
     r.dm_in = x.dm_in === 'razbor' || x.dm_in === 'sozvon' ? x.dm_in : null;
     r.phone = !!x.phone;
     r.female = !!x.female;
@@ -227,7 +232,7 @@
     if (r.stop_text) return String(r.stop_text);
     if (r.kind === 'start') return fem(r, 'Только запустил бота', 'Только запустила бота');
     if (r.kind === 'partial' && r.partial && r.partial.of) return 'Вопрос ' + Math.min((+r.partial.n || 0) + 1, r.partial.of) + ' из ' + r.partial.of;
-    if (r.kind === 'viewer') return r.yt ? fem(r, 'Ушёл смотреть на YouTube', 'Ушла смотреть на YouTube')
+    if (r.kind === 'viewer') return r.yt ? ytText(r, true)
       : r.pct != null ? 'Видео ' + r.pct + '%' : fem(r, 'Открыл видео', 'Открыла видео');
     if (r.kind === 'request') return fem(r, 'Просился в канал без анкеты', 'Просилась в канал без анкеты');
     return '';
@@ -589,7 +594,7 @@
   function voiceRow(r, now) {
     var w = waitInfo(now - (r.at || now));
     var small = [];
-    if (r.yt) small.push(fem(r, 'ушёл смотреть на YouTube', 'ушла смотреть на YouTube'));
+    if (r.yt) small.push(ytText(r, false));
     else if (r.pct != null) small.push('видео ' + r.pct + '%');
     if (r.again > 0) small.push(fem(r, 'Заполнил заново', 'Заполнила заново'));
     if (r.dm_in) small.push(fem(r, 'написал ', 'написала ') + (r.dm_in === 'razbor' ? '«РАЗБОР»' : '«СОЗВОН»') + ' в личку');
@@ -845,8 +850,7 @@
           + (vd && vd.yt ? ', потом YouTube' : ''))));
     } else if (r.yt) {
       add(el.video, h('div', { class: 'vrow' }, h('span', { class: 'vtxt' },
-        fem(r, 'Видео: ушёл смотреть на YouTube, сколько смотрел, не видно',
-          'Видео: ушла смотреть на YouTube, сколько смотрела, не видно'))));
+        'Видео: ' + ytText(r, false) + ', ' + fem(r, 'сколько смотрел, не видно', 'сколько смотрела, не видно'))));
     }
 
     // ответы: пересобираем, только когда они поменялись, иначе обновление раз в минуту
