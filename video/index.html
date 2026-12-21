@@ -582,6 +582,17 @@ body.fs .fs-x{display:block}
     beacon('event', {e:'yt'});
     try{ tg.openLink(ytUrl(sec)); }catch(e){ location.href = ytUrl(sec); }
   }
+  // Иса: «Открыть видео», и человек сразу попадает в YouTube. Один раз за открытие окна и только пока анкета закрыта:
+  // вернулся из YouTube, и видит прогресс и анкету. Кнопка остаётся: если телефон не дал открыть ссылку сам, жмёт её.
+  var ytAutoDone = false;
+  function ytAuto(){
+    if (ytAutoDone || !yt.id || preview) return;
+    ytAutoDone = true;
+    if (state.unlocked || state.done || state.pct >= UNLOCK) return;
+    var go = $('ytGo'), html = go ? go.innerHTML : '';
+    if (go){ go.textContent = 'Открываю YouTube…'; setTimeout(function(){ go.innerHTML = html; }, 2500); }
+    ytOpen(0);
+  }
   function ytMode(id){
     yt.id = id;
     if (player){ try{ player.destroy(); }catch(e){} player = null; }
@@ -646,13 +657,13 @@ body.fs .fs-x{display:block}
     if (!ytQ) playerScript().catch(function(){});
     state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
     var chapters = loadChapters();
-    if (ytQ) ytMode(ytQ);   // бот положил id YouTube в адрес: сразу туда, Kinescope не грузим
+    if (ytQ){ ytMode(ytQ); setTimeout(ytAuto, 1200); }   // бот положил id YouTube в адрес: сразу туда, Kinescope не грузим; сервер ждём не дольше 1,2 с
     else if (VID_RE.test(qs.get('v') || '')) chapters.then(function(){ startPlayer(qs.get('v')); });
     // fb=1 в адресе: у бота есть запасное видео, его можно попросить в чат даже без связи с сервером
     var fbBtn = qs.get('fb') === '1' ? '<button class="link" id="fb3">Пришли видео в чат</button>' : '';
     function fbWire(){ var b = $('fb3'); if (b) b.onclick = function(){ toBot('chat'); }; }
     call('open', {n: qs.get('n') || ''}).then(function(r){
-      if (r._status === 403){ if (yt.id) return; ph('<b>Не получилось проверить вход</b><span>Закрой окно и открой видео заново из Telegram.</span>' + fbBtn); return fbWire(); }
+      if (r._status === 403){ if (yt.id) return ytAuto(); ph('<b>Не получилось проверить вход</b><span>Закрой окно и открой видео заново из Telegram.</span>' + fbBtn); return fbWire(); }
       if (!r.ok) throw new Error('open');
       BOT = r.bot || BOT;
       state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
@@ -666,11 +677,12 @@ body.fs .fs-x{display:block}
         $('cta').classList.add('hide');
         $('lead').textContent = 'Видео на 31 минуту. Пересматривай, сколько нужно.';
       }
-      if (r.yt){ if (!yt.id) ytMode(r.yt); return; }
+      if (r.yt || yt.id){ if (!yt.id) ytMode(r.yt); ytAuto(); return; }
       if (!r.video && !started) return ph('<b>Видео скоро появится здесь</b><span>Загляни чуть позже.</span>');
       chapters.then(function(){ startPlayer(r.video); seekSaved(); });
     }).catch(function(){
-      if (started || yt.id) return;  // видео уже играет (или ждёт в YouTube), цифры просто не дошли
+      if (yt.id) return ytAuto();
+      if (started) return;  // видео уже играет, цифры просто не дошли
       ph('<b>Нет связи</b><span>Проверь интернет и попробуй ещё раз.</span><button class="btn g" style="width:auto;min-height:44px" id="retry">Повторить</button>' + fbBtn);
       fbWire();
       $('retry').onclick = function(){ ph('<div class="spin"></div><span>Загружаю видео…</span>'); boot(); };
