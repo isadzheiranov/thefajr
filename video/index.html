@@ -292,7 +292,7 @@ body.fs .fs-x{display:block}
     $('ctaBtn').classList.remove('hide');
     $('lead').textContent = 'Видео посмотрено. Дальше короткая анкета: кнопка ниже.';
     showPct();
-    if (tg && tg.MainButton){
+    if (tg && tg.MainButton && !yt.id){   // путь в YouTube: нижней кнопки нет, анкета придёт в чат
       try{
         tg.MainButton.setParams({text:'Заполнить анкету', color:'#ffd43b', text_color:'#151100', is_visible:true, is_active:true});
         tg.MainButton.onClick(goAnketa);
@@ -558,7 +558,15 @@ body.fs .fs-x{display:block}
     $('kplayer').innerHTML = '';
     document.body.classList.add('ytgo');
     var url = 'https://www.youtube.com/watch?v=' + id;
-    var go = function(){ location.replace(url); };
+    // нижние кнопки Telegram остаются поверх YouTube, а нажать их уже нечем: убираем до перехода (Иса 22.12)
+    var bare = function(){
+      if (!tg) return;
+      try{ tg.MainButton.offClick(goAnketa); tg.MainButton.hideProgress(); tg.MainButton.hide(); }catch(e){}
+      try{ tg.SecondaryButton && tg.SecondaryButton.hide(); }catch(e){}
+      try{ tg.BackButton && tg.BackButton.hide(); }catch(e){}
+    };
+    bare();
+    var go = function(){ bare(); location.replace(url); };
     if (preview) return;
     var done = false, once = function(){ if (!done){ done = true; go(); } };
     // сначала записываем переход (бот положит в чат кнопку анкеты), но YouTube не ждёт сервер дольше 1,5 с
