@@ -198,7 +198,7 @@ body.fs .fs-x{display:block}
   var CHAPTERS = [];      // [{position: секунды, title}] из chapters.json рядом со страницей
   var seen = null;        // по секунде: 1 = эту секунду человек посмотрел. Отсюда % и анкета, перемотка не считается
   var player = null, started = '', seeked = false;
-  var VID_RE = /^[A-Za-z0-9_-]{6,64}$/;
+  var VID_RE = /^[A-Za-z0-9_-]{6,64}$/, YT_RE = /^[A-Za-z0-9_-]{11}$/;
   // плеер Кинескопа начинаем грузить сразу, параллельно с Telegram и сервером
   var playerJs = null;
   function playerScript(){ return playerJs || (playerJs = loadScript('https://player.kinescope.io/latest/iframe.player.js', 15000)); }
@@ -497,7 +497,7 @@ body.fs .fs-x{display:block}
     if (player && !seeked && state.sec > 20 && state.pct < 95){ seeked = true; try{ player.seekTo(state.sec); }catch(e){} }
   }
   function startPlayer(id){
-    if (started || !VID_RE.test(id || '')) return;
+    if (started || yt.id || !VID_RE.test(id || '')) return;   // урок на YouTube: Kinescope не запускаем
     started = id;
     playerScript()
       .then(function(){ return waitFactory(5000); })
@@ -512,6 +512,7 @@ body.fs .fs-x{display:block}
         });
       })
       .then(function(p){
+        if (yt.id){ try{ p.destroy(); }catch(e){} $('kplayer').innerHTML = ''; return; }   // сервер сказал «YouTube», пока грузился
         player = p;
         $('ph').classList.add('hide');
         var E = player.Events;
@@ -583,6 +584,8 @@ body.fs .fs-x{display:block}
   }
   function ytMode(id){
     yt.id = id;
+    if (player){ try{ player.destroy(); }catch(e){} player = null; }
+    $('kplayer').innerHTML = '';
     try{ ytLoad(localStorage.getItem(ytKey())); }catch(e){}
     if (tg && tg.CloudStorage && ver('6.9')){
       try{ tg.CloudStorage.getItem(ytKey(), function(err, t){ if (!err && t){ ytLoad(t); ytPct(false); } }); }catch(e){}
@@ -637,7 +640,8 @@ body.fs .fs-x{display:block}
     playerScript().catch(function(){});
     state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
     var chapters = loadChapters();
-    if (VID_RE.test(qs.get('v') || '')) chapters.then(function(){ startPlayer(qs.get('v')); });
+    if (YT_RE.test(qs.get('yt') || '')) ytMode(qs.get('yt'));   // бот положил id YouTube в адрес: сразу туда
+    else if (VID_RE.test(qs.get('v') || '')) chapters.then(function(){ startPlayer(qs.get('v')); });
     // fb=1 в адресе: у бота есть запасное видео, его можно попросить в чат даже без связи с сервером
     var fbBtn = qs.get('fb') === '1' ? '<button class="link" id="fb3">Пришли видео в чат</button>' : '';
     function fbWire(){ var b = $('fb3'); if (b) b.onclick = function(){ toBot('chat'); }; }
@@ -656,7 +660,7 @@ body.fs .fs-x{display:block}
         $('cta').classList.add('hide');
         $('lead').textContent = 'Видео на 31 минуту. Пересматривай, сколько нужно.';
       }
-      if (r.yt && !started) return ytMode(r.yt);
+      if (r.yt){ if (!yt.id) ytMode(r.yt); return; }
       if (!r.video && !started) return ph('<b>Видео скоро появится здесь</b><span>Загляни чуть позже.</span>');
       chapters.then(function(){ startPlayer(r.video); seekSaved(); });
     }).catch(function(){
