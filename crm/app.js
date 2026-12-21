@@ -227,7 +227,7 @@
     if (r.stop_text) return String(r.stop_text);
     if (r.kind === 'start') return fem(r, 'Только запустил бота', 'Только запустила бота');
     if (r.kind === 'partial' && r.partial && r.partial.of) return 'Вопрос ' + Math.min((+r.partial.n || 0) + 1, r.partial.of) + ' из ' + r.partial.of;
-    if (r.kind === 'viewer') return r.yt ? fem(r, 'Смотрел видео на YouTube', 'Смотрела видео на YouTube')
+    if (r.kind === 'viewer') return r.yt ? fem(r, 'Ушёл смотреть на YouTube', 'Ушла смотреть на YouTube')
       : r.pct != null ? 'Видео ' + r.pct + '%' : fem(r, 'Открыл видео', 'Открыла видео');
     if (r.kind === 'request') return fem(r, 'Просился в канал без анкеты', 'Просилась в канал без анкеты');
     return '';
@@ -841,7 +841,8 @@
       fill.style.width = Math.max(0, Math.min(100, pct)) + '%';
       add(el.video, h('div', { class: 'vrow' }, h('div', { class: 'bar' }, fill),
         h('span', { class: 'vtxt num' + (watched ? ' ok' : '') },
-          'Видео: ' + (watched ? fem(r, 'досмотрел', 'досмотрела') : fem(r, 'посмотрел', 'посмотрела')) + ' ' + pct + '%')));
+          'Видео: ' + (watched ? fem(r, 'досмотрел', 'досмотрела') : fem(r, 'посмотрел', 'посмотрела')) + ' ' + pct + '%'
+          + (vd && vd.yt ? ', потом YouTube' : ''))));
     } else if (r.yt) {
       add(el.video, h('div', { class: 'vrow' }, h('span', { class: 'vtxt' },
         fem(r, 'Видео: смотрел на YouTube, сколько, не видно', 'Видео: смотрела на YouTube, сколько, не видно'))));

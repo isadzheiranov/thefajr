@@ -589,13 +589,24 @@ body.fs .fs-x{display:block}
       if (!web) return location.replace(url);
       // Telegram в браузере держит окно в рамке, а YouTube в рамке не открывается: новая вкладка
       try{ tg.openLink(url); }catch(e){ location.href = url; }
-      $('ytsplashText').textContent = 'Видео открылось в новой вкладке';
+      $('ytsplashText').textContent = 'Если видео не открылось, жми «Открыть ещё раз»';
       var b = $('ytAgain'); b.classList.remove('hide'); b.onclick = function(){ try{ tg.openLink(url); }catch(e){ location.href = url; } };
     };
-    var event = function(){
+    var event = function(again){
       var done = false, once = function(){ if (!done){ done = true; leave(); } };
       // сначала записываем переход (бот положит в чат кнопку анкеты), но сервер ждём не дольше 1,5 с
-      if (initData) call('event', {e:'yt'}).then(once, once); else once();
+      if (initData) call('event', {e:'yt'}).then(function(res){
+        // бот не смог написать (например, «Старт» был только в старом боте): просим разрешение и пробуем ещё раз
+        if (res && res.cant && !again && !done){
+          done = true;
+          return askWrite().then(function(ok){
+            if (!ok) return toBot('');
+            var next = function(){ event(true); };
+            call('write').then(next, next);
+          });
+        }
+        once();
+      }, once); else once();
       setTimeout(once, 1500);
     };
     // бот ещё не может написать (не нажимал «Старт»): без разрешения анкета после видео не придёт
@@ -655,6 +666,11 @@ body.fs .fs-x{display:block}
       BOT = r.bot || BOT;
       state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
       state.srvPct = r.pct || 0; state.pct = Math.max(state.pct, r.pct || 0); state.sec = r.sec || 0; state.sentPct = r.pct || 0; state.fallback = !!r.fallback;
+      // старая кнопка с &v=: если Kinescope уже играет, человека посреди просмотра не уводим
+      if (r.yt && !started){
+        if (!yt.id) ytMode(r.yt); else yt.id = r.yt;   // в адресе мог остаться старый id
+        return ytGo(r);
+      }
       if (seen && state.srvPct > 0 && seenCount() === 0) markRange(0, seen.n * Math.min(state.srvPct, 100) / 100);
       showPct();
       if (state.pct >= UNLOCK) unlock(true);
@@ -664,8 +680,6 @@ body.fs .fs-x{display:block}
         $('cta').classList.add('hide');
         $('lead').textContent = 'Видео на 31 минуту. Пересматривай, сколько нужно.';
       }
-      // старая кнопка с &v=: если Kinescope уже играет, человека посреди просмотра не уводим
-      if (r.yt && !started){ if (!yt.id) ytMode(r.yt); ytGo(r); return; }
       if (yt.id) return;
       if (!r.video && !started) return ph('<b>Видео скоро появится здесь</b><span>Загляни чуть позже.</span>');
       chapters.then(function(){ startPlayer(r.video); seekSaved(); });
