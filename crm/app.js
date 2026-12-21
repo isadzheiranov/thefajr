@@ -190,6 +190,7 @@
     r.name = String(r.name || 'без имени');
     r.bot = x.bot && typeof x.bot === 'object' && x.bot.text ? { st: String(x.bot.st || ''), text: String(x.bot.text) } : null;
     r.dm_said = !!x.dm_said;
+    r.yt = !!x.yt;   // смотрел на YouTube: процента нет
     r.dm_in = x.dm_in === 'razbor' || x.dm_in === 'sozvon' ? x.dm_in : null;
     r.phone = !!x.phone;
     r.female = !!x.female;
@@ -226,7 +227,8 @@
     if (r.stop_text) return String(r.stop_text);
     if (r.kind === 'start') return fem(r, 'Только запустил бота', 'Только запустила бота');
     if (r.kind === 'partial' && r.partial && r.partial.of) return 'Вопрос ' + Math.min((+r.partial.n || 0) + 1, r.partial.of) + ' из ' + r.partial.of;
-    if (r.kind === 'viewer') return r.pct != null ? 'Видео ' + r.pct + '%' : fem(r, 'Открыл видео', 'Открыла видео');
+    if (r.kind === 'viewer') return r.yt ? fem(r, 'Смотрел видео на YouTube', 'Смотрела видео на YouTube')
+      : r.pct != null ? 'Видео ' + r.pct + '%' : fem(r, 'Открыл видео', 'Открыла видео');
     if (r.kind === 'request') return fem(r, 'Просился в канал без анкеты', 'Просилась в канал без анкеты');
     return '';
   }
@@ -587,7 +589,8 @@
   function voiceRow(r, now) {
     var w = waitInfo(now - (r.at || now));
     var small = [];
-    if (r.pct != null) small.push('видео ' + r.pct + '%');
+    if (r.yt) small.push(fem(r, 'смотрел на YouTube', 'смотрела на YouTube'));
+    else if (r.pct != null) small.push('видео ' + r.pct + '%');
     if (r.again > 0) small.push(fem(r, 'Заполнил заново', 'Заполнила заново'));
     if (r.dm_in) small.push(fem(r, 'написал ', 'написала ') + (r.dm_in === 'razbor' ? '«РАЗБОР»' : '«СОЗВОН»') + ' в личку');
     else if (r.dm_said) small.push(fem(r, 'говорит, что написал «РАЗБОР»', 'говорит, что написала «РАЗБОР»'));
@@ -839,6 +842,9 @@
       add(el.video, h('div', { class: 'vrow' }, h('div', { class: 'bar' }, fill),
         h('span', { class: 'vtxt num' + (watched ? ' ok' : '') },
           'Видео: ' + (watched ? fem(r, 'досмотрел', 'досмотрела') : fem(r, 'посмотрел', 'посмотрела')) + ' ' + pct + '%')));
+    } else if (r.yt) {
+      add(el.video, h('div', { class: 'vrow' }, h('span', { class: 'vtxt' },
+        fem(r, 'Видео: смотрел на YouTube, сколько, не видно', 'Видео: смотрела на YouTube, сколько, не видно'))));
     }
 
     // ответы: пересобираем, только когда они поменялись, иначе обновление раз в минуту

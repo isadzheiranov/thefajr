@@ -125,7 +125,7 @@ body.fs .fs-x{display:block}
 <p class="sub">С нуля и без программирования. План на первые 2 месяца</p>
 <p class="lead" id="lead">Видео на 31 минуту. Листай, ускоряй, переходи по главам. В конце скажу, что делать дальше, и откроется анкета.</p>
 
-<div class="ytsplash"><div class="spin"></div>Открываю видео…</div>
+<div class="ytsplash"><div class="spin"></div><span id="ytsplashText">Открываю видео…</span><button class="btn g hide" style="width:auto;min-height:44px" id="ytAgain">Открыть ещё раз</button></div>
 <div class="player" id="playerBox">
   <div id="kplayer"></div>
   <div class="ph" id="ph"><div class="spin"></div><span>Включаю видео…</span></div>
@@ -551,27 +551,61 @@ body.fs .fs-x{display:block}
   // что это внутри Телеграма». Окно на миг показывает «Открываю видео…» и в этом же окне Telegram открывает сайт YouTube.
   // Сервер записывает переход, а бот кладёт в чат кнопку анкеты: человек закроет YouTube и увидит её.
   var yt = {id:''};
+  function ytBare(){   // нижние кнопки Telegram остались бы поверх YouTube без обработчика (Иса 22.12)
+    if (!tg) return;
+    try{ tg.MainButton.offClick(goAnketa); tg.MainButton.hideProgress(); tg.MainButton.hide(); }catch(e){}
+    try{ tg.SecondaryButton && tg.SecondaryButton.hide(); }catch(e){}
+    try{ tg.BackButton && tg.BackButton.hide(); }catch(e){}
+  }
+  // экран «Открываю видео…»; сам переход в ytGo, когда сервер ответил (или через 1,5 с без ответа)
   function ytMode(id){
     if (yt.id) return;
     yt.id = id;
     if (player){ try{ player.destroy(); }catch(e){} player = null; }
     $('kplayer').innerHTML = '';
     document.body.classList.add('ytgo');
-    var url = 'https://www.youtube.com/watch?v=' + id;
-    // нижние кнопки Telegram остаются поверх YouTube, а нажать их уже нечем: убираем до перехода (Иса 22.12)
-    var bare = function(){
-      if (!tg) return;
-      try{ tg.MainButton.offClick(goAnketa); tg.MainButton.hideProgress(); tg.MainButton.hide(); }catch(e){}
-      try{ tg.SecondaryButton && tg.SecondaryButton.hide(); }catch(e){}
-      try{ tg.BackButton && tg.BackButton.hide(); }catch(e){}
-    };
-    bare();
-    var go = function(){ bare(); location.replace(url); };
+    ytBare();
     if (preview) return;
-    var done = false, once = function(){ if (!done){ done = true; go(); } };
-    // сначала записываем переход (бот положит в чат кнопку анкеты), но YouTube не ждёт сервер дольше 1,5 с
-    if (initData) call('event', {e:'yt'}).then(once, once); else once();
-    setTimeout(once, 1500);
+    yt.timer = setTimeout(function(){ ytGo(null); }, 1500);
+  }
+  // youtube_id убрали, а кнопка в чате старая (&yt=): остаёмся в окне с Kinescope
+  function ytCancel(){
+    if (!yt.id || yt.decided) return;
+    clearTimeout(yt.timer);
+    yt.id = '';
+    document.body.classList.remove('ytgo');
+    document.documentElement.classList.remove('ytpre');
+  }
+  function ytGo(r){
+    if (!yt.id || yt.decided) return;
+    yt.decided = true;
+    clearTimeout(yt.timer);
+    // уже смотрел в окне и не досмотрел: YouTube продолжит с того же места (обещают m1 и n1)
+    var sec = r && r.sec >= 30 && (r.pct || 0) < UNLOCK ? Math.floor(r.sec) : 0;
+    var url = 'https://www.youtube.com/watch?v=' + yt.id + (sec ? '&t=' + sec + 's' : '');
+    var web = /^web/.test((tg && tg.platform) || '');
+    var leave = function(){
+      ytBare();
+      if (!web) return location.replace(url);
+      // Telegram в браузере держит окно в рамке, а YouTube в рамке не открывается: новая вкладка
+      try{ tg.openLink(url); }catch(e){ location.href = url; }
+      $('ytsplashText').textContent = 'Видео открылось в новой вкладке';
+      var b = $('ytAgain'); b.classList.remove('hide'); b.onclick = function(){ try{ tg.openLink(url); }catch(e){ location.href = url; } };
+    };
+    var event = function(){
+      var done = false, once = function(){ if (!done){ done = true; leave(); } };
+      // сначала записываем переход (бот положит в чат кнопку анкеты), но сервер ждём не дольше 1,5 с
+      if (initData) call('event', {e:'yt'}).then(once, once); else once();
+      setTimeout(once, 1500);
+    };
+    // бот ещё не может написать (не нажимал «Старт»): без разрешения анкета после видео не придёт
+    if (r && r.ok && !r.write && initData){
+      return askWrite().then(function(ok){
+        if (!ok) return toBot('');   // отказал: в чат бота, там «Старт» и кнопка видео
+        call('write').then(event, event);
+      });
+    }
+    event();
   }
 
   // ------------------------------------------------ старт
@@ -609,7 +643,7 @@ body.fs .fs-x{display:block}
     if (!ytQ) playerScript().catch(function(){});
     state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
     var chapters = loadChapters();
-    if (ytQ) ytMode(ytQ);   // бот положил id YouTube в адрес: сразу в YouTube, Kinescope не грузим
+    if (ytQ) ytMode(ytQ);   // бот положил id YouTube в адрес: экран «Открываю видео…», Kinescope не грузим
     else if (VID_RE.test(qs.get('v') || '')) chapters.then(function(){ startPlayer(qs.get('v')); });
     // fb=1 в адресе: у бота есть запасное видео, его можно попросить в чат даже без связи с сервером
     var fbBtn = qs.get('fb') === '1' ? '<button class="link" id="fb3">Пришли видео в чат</button>' : '';
@@ -617,6 +651,7 @@ body.fs .fs-x{display:block}
     call('open', {n: qs.get('n') || ''}).then(function(r){
       if (r._status === 403){ if (yt.id) return; ph('<b>Не получилось проверить вход</b><span>Закрой окно и открой видео заново из Telegram.</span>' + fbBtn); return fbWire(); }
       if (!r.ok) throw new Error('open');
+      if (yt.id && !r.yt) ytCancel();   // режим YouTube выключен: старая кнопка с &yt= ведёт в окно
       BOT = r.bot || BOT;
       state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
       state.srvPct = r.pct || 0; state.pct = Math.max(state.pct, r.pct || 0); state.sec = r.sec || 0; state.sentPct = r.pct || 0; state.fallback = !!r.fallback;
@@ -629,7 +664,9 @@ body.fs .fs-x{display:block}
         $('cta').classList.add('hide');
         $('lead').textContent = 'Видео на 31 минуту. Пересматривай, сколько нужно.';
       }
-      if (r.yt || yt.id){ if (!yt.id) ytMode(r.yt); return; }
+      // старая кнопка с &v=: если Kinescope уже играет, человека посреди просмотра не уводим
+      if (r.yt && !started){ if (!yt.id) ytMode(r.yt); ytGo(r); return; }
+      if (yt.id) return;
       if (!r.video && !started) return ph('<b>Видео скоро появится здесь</b><span>Загляни чуть позже.</span>');
       chapters.then(function(){ startPlayer(r.video); seekSaved(); });
     }).catch(function(){
