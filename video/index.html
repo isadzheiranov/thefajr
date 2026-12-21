@@ -12,6 +12,8 @@
 <link rel="preload" as="script" href="https://player.kinescope.io/latest/iframe.player.js">
 <link rel="preload" as="image" href="cover.jpg">
 <script src="tg.js?v=1"></script>
+<script>/* кнопка бота с id YouTube: страницу не показываем, сразу «Открываю видео…» */
+try{ if (/[?&]yt=[A-Za-z0-9_-]{11}(&|$)/.test(location.search) && window.Telegram && Telegram.WebApp && Telegram.WebApp.initData) document.documentElement.className += ' ytpre'; }catch(e){}</script>
 <style>
 :root{
   --bg:#0b0b0c; --card:#151517; --line:#26262a; --text:#f4f4f5; --muted:#9d9da6;
@@ -33,7 +35,13 @@ h1 .a{color:var(--accent)}
 .lead{color:var(--muted);font-size:15.5px}
 .player{position:relative;margin:18px -16px 0;aspect-ratio:16/9;background:#000;overflow:hidden}
 @media (min-width:560px){.player{margin:20px 0 0;border-radius:18px;border:1px solid var(--line)}}
-#kplayer,#kplayer iframe,#ytbox,#ytbox iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+#kplayer,#kplayer iframe{position:absolute;inset:0;width:100%;height:100%;border:0}
+/* переход в YouTube: только надпись по центру, как у Пырикова */
+.ytsplash{display:none}
+body.ytgo > *:not(.ytsplash),html.ytpre body > *:not(.ytsplash){display:none!important}
+body.ytgo .ytsplash,html.ytpre .ytsplash{display:flex;position:fixed;inset:0;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:#0f0f0f;color:#fff;font-weight:600;font-size:17px}
+.ytsplash .spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(255,255,255,.2);border-top-color:#ff0033;animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
 .ph{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;text-align:center;padding:20px;
   background:linear-gradient(rgba(11,11,12,.55),rgba(11,11,12,.55)),url(cover.jpg) center/cover no-repeat,#0b0b0c;color:#e7e7ea;font-size:15px}
 .ph.err{background:radial-gradient(120% 90% at 50% 0%,#1d1d21 0%,#0b0b0c 70%);color:var(--muted)}
@@ -117,6 +125,7 @@ body.fs .fs-x{display:block}
 <p class="sub">С нуля и без программирования. План на первые 2 месяца</p>
 <p class="lead" id="lead">Видео на 31 минуту. Листай, ускоряй, переходи по главам. В конце скажу, что делать дальше, и откроется анкета.</p>
 
+<div class="ytsplash"><div class="spin"></div>Открываю видео…</div>
 <div class="player" id="playerBox">
   <div id="kplayer"></div>
   <div class="ph" id="ph"><div class="spin"></div><span>Включаю видео…</span></div>
@@ -537,87 +546,24 @@ body.fs .fs-x{display:block}
       .catch(playerFailed);
   }
 
-  // ------------------------------------------------ урок на YouTube: плеер YouTube прямо в окне, человек остаётся в Telegram
-  // Иса 21.12: «Я должен остаться в Телеграме… в мини-апке это должно открыться». Учёт просмотра тот же, что у Kinescope:
-  // засчитываются только просмотренные подряд секунды (карта seen), анкета на 90%. Обёртка ниже отвечает так же, как плеер Kinescope.
+  // ------------------------------------------------ урок на YouTube: как у Пырикова
+  // Иса 22.12: «смотреть видео сразу же переходила на YouTube… всё внутри Телеграма, но человек не должен понимать,
+  // что это внутри Телеграма». Окно на миг показывает «Открываю видео…» и в этом же окне Telegram открывает сайт YouTube.
+  // Сервер записывает переход, а бот кладёт в чат кнопку анкеты: человек закроет YouTube и увидит её.
   var yt = {id:''};
-  var ytApi = null;
-  function ytScript(){
-    return ytApi || (ytApi = new Promise(function(res, rej){
-      if (window.YT && window.YT.Player) return res(window.YT);
-      var prev = window.onYouTubeIframeAPIReady;
-      window.onYouTubeIframeAPIReady = function(){ try{ prev && prev(); }catch(e){} res(window.YT); };
-      loadScript('https://www.youtube.com/iframe_api', 15000).catch(rej);
-      setTimeout(function(){ rej(new Error('yt api')); }, 20000);
-    }));
-  }
-  function ytWrap(p){
-    // те же методы, что у плеера Kinescope: главы, ±10 с, скорость и «Включить звук» работают без правок
-    return {
-      yt: p,
-      play: function(){ p.playVideo(); }, pause: function(){ p.pauseVideo(); },
-      seekTo: function(t){ p.seekTo(t, true); }, getCurrentTime: function(){ return p.getCurrentTime(); },
-      getDuration: function(){ return p.getDuration(); }, setPlaybackRate: function(r){ p.setPlaybackRate(r); },
-      mute: function(){ p.mute(); }, unmute: function(){ p.unMute(); }, setVolume: function(v){ p.setVolume(Math.round(v * 100)); },
-      isPaused: function(){ var st = p.getPlayerState(); return st !== 1 && st !== 3; },
-      isMuted: function(){ return p.isMuted(); },
-      destroy: function(){ try{ p.destroy(); }catch(e){} }
-    };
-  }
-  function noCaptions(p){ try{ p.unloadModule('captions'); }catch(e){} try{ p.unloadModule('cc'); }catch(e){} }
-  function ytFailed(id){
-    beacon('event', {e:'player'});
-    ph('<b>Видео не загрузилось</b><span>Проверь интернет и попробуй ещё раз.</span>'
-      + '<button class="btn g" style="width:auto;min-height:44px" id="retry">Попробовать ещё раз</button>'
-      + '<button class="link" id="ytExt">Открыть в YouTube</button>');
-    $('retry').onclick = function(){ location.reload(); };
-    $('ytExt').onclick = function(){ var u = 'https://youtu.be/' + id; try{ tg.openLink(u); }catch(e){ location.href = u; } };
-  }
   function ytMode(id){
     if (yt.id) return;
     yt.id = id;
     if (player){ try{ player.destroy(); }catch(e){} player = null; }
     $('kplayer').innerHTML = '';
-    // свой контейнер: если Kinescope из старой кнопки догрузится позже и очистит #kplayer, YouTube не пропадёт
-    var box = document.createElement('div'); box.id = 'ytbox'; box.innerHTML = '<div id="ytplayer"></div>';
-    $('playerBox').insertBefore(box, $('kplayer'));
-    var tick = null, endedToast = false;
-    ytScript().then(function(YT){
-      new YT.Player('ytplayer', {
-        width: '100%', height: '100%', videoId: id,
-        host: 'https://www.youtube.com',
-        playerVars: {autoplay: 1, playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3, cc_load_policy: 0,
-                     hl: 'ru', fs: 1, enablejsapi: 1, origin: location.origin},
-        events: {
-          onReady: function(e){
-            player = ytWrap(e.target);
-            $('ph').classList.add('hide'); $('ctl').classList.remove('hide');
-            noCaptions(e.target);
-            setDur(e.target.getDuration());
-            seekSaved();
-            autoStart();
-          },
-          onStateChange: function(e){
-            var P = e.target;
-            if (e.data === 1){   // играет: раз в секунду время, как TimeUpdate у Kinescope
-              noCaptions(P);
-              if (!state.dur) setDur(P.getDuration());
-              if (!P.isMuted()) soundBtn(false);
-              if (!tick) tick = setInterval(function(){ onTime({currentTime: P.getCurrentTime()}); }, 1000);
-            } else {
-              if (tick){ clearInterval(tick); tick = null; }
-              if (e.data === 2){ onTime({currentTime: P.getCurrentTime()}); state.prevT = null; sendProgress(true); }
-              if (e.data === 0){
-                sendProgress(true);
-                if (!state.unlocked && !state.done && !endedToast){ endedToast = true; toast('Анкета откроется, когда посмотришь 90%. Пропущенные главы без ✓'); }
-              }
-            }
-          },
-          onPlaybackRateChange: function(e){ if (e && e.data) showRate(e.data); },
-          onError: function(){ if (!player || state.pct < 1) ytFailed(id); }
-        }
-      });
-    }).catch(function(){ ytFailed(id); });
+    document.body.classList.add('ytgo');
+    var url = 'https://www.youtube.com/watch?v=' + id;
+    var go = function(){ location.replace(url); };
+    if (preview) return;
+    var done = false, once = function(){ if (!done){ done = true; go(); } };
+    // сначала записываем переход (бот положит в чат кнопку анкеты), но YouTube не ждёт сервер дольше 1,5 с
+    if (initData) call('event', {e:'yt'}).then(once, once); else once();
+    setTimeout(once, 1500);
   }
 
   // ------------------------------------------------ старт
@@ -655,7 +601,7 @@ body.fs .fs-x{display:block}
     if (!ytQ) playerScript().catch(function(){});
     state.uid = (tg.initDataUnsafe && tg.initDataUnsafe.user && tg.initDataUnsafe.user.id) || 0;
     var chapters = loadChapters();
-    if (ytQ) chapters.then(function(){ ytMode(ytQ); });   // бот положил id YouTube в адрес: плеер YouTube в окне, Kinescope не грузим
+    if (ytQ) ytMode(ytQ);   // бот положил id YouTube в адрес: сразу в YouTube, Kinescope не грузим
     else if (VID_RE.test(qs.get('v') || '')) chapters.then(function(){ startPlayer(qs.get('v')); });
     // fb=1 в адресе: у бота есть запасное видео, его можно попросить в чат даже без связи с сервером
     var fbBtn = qs.get('fb') === '1' ? '<button class="link" id="fb3">Пришли видео в чат</button>' : '';
@@ -675,7 +621,7 @@ body.fs .fs-x{display:block}
         $('cta').classList.add('hide');
         $('lead').textContent = 'Видео на 31 минуту. Пересматривай, сколько нужно.';
       }
-      if (r.yt || yt.id){ if (!yt.id) chapters.then(function(){ ytMode(r.yt); }); else seekSaved(); return; }
+      if (r.yt || yt.id){ if (!yt.id) ytMode(r.yt); return; }
       if (!r.video && !started) return ph('<b>Видео скоро появится здесь</b><span>Загляни чуть позже.</span>');
       chapters.then(function(){ startPlayer(r.video); seekSaved(); });
     }).catch(function(){
