@@ -26,12 +26,13 @@
     talk: { label: 'Общаемся', dot: '#9d9da6' },
     call: { label: 'Созвон назначен', dot: '#ffd43b' },
     think: { label: 'Думает', dot: '#9d9da6' },
+    bron: { label: 'Бронь', dot: '#5fd38d' },
     won: { label: 'Купил', dot: '#5fd38d' },
     lost: { label: 'Не сейчас', dot: '#ff6b6b' }
   };
-  var SHEET_STAGES = ['new', 'voice', 'talk', 'call', 'think', 'won', 'lost'];
+  var SHEET_STAGES = ['new', 'voice', 'talk', 'call', 'think', 'bron', 'won', 'lost'];
   var FILTERS = [['all', 'Все'], ['new', 'Новые'], ['voice', 'Голосовое'], ['talk', 'Общаемся'], ['call', 'Созвон'],
-    ['think', 'Думают'], ['won', 'Купили'], ['lost', 'Не сейчас'], ['old', 'До видео'], ['nr', 'Не дошли'], ['off', 'Выключили бота'],
+    ['think', 'Думают'], ['bron', 'Бронь'], ['won', 'Купили'], ['lost', 'Не сейчас'], ['old', 'До видео'], ['nr', 'Не дошли'], ['off', 'Выключили бота'],
     ['said', 'Написали «РАЗБОР»'], ['bot', 'Бот ведёт'], ['quiet', 'Бот замолчал'], ['cant', 'Бот не может написать']];
   // шаги пути: подписи для воронки и фильтра «Остановились здесь»
   var STUCK_TXT = { began: 'Бросили анкету: ', anketa: 'Голосового пока нет: ', voice: 'Созвона пока нет: ', call: 'Пока не купили: ' };
@@ -40,7 +41,9 @@
   var STEP_NAMES = ['Навык', 'Сегмент', 'Упаковка', 'Клиенты', 'Оффер', 'Продажи'];
   var STEP_TINT = ['#7aa2ff', '#a98bff', '#f28dd0', '#ff9f6b', '#46c9d6', '#b8c46a'];
   var REASONS = ['Не отвечает', 'Не готов сейчас', 'Нет денег сейчас', 'Не подходит'];
-  var WRITE_ST = { voice: 1, talk: 1, think: 1, lost: 1 };
+  var WRITE_ST = { voice: 1, talk: 1, think: 1, bron: 1, lost: 1 };
+  var BRON_FMT = [['group', 'Групповое', 45000], ['solo', 'Личное', 95000]];   // остаток после брони 5 000 ₽
+  var BRON_FROM = { voice: 1, talk: 1, call: 1, think: 1 };                    // на этих этапах в карточке видна кнопка «Бронь пришла»
   var MON = ['янв', 'фев', 'мар', 'апр', 'мая', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
   var MON_FULL = ['января', 'февраля', 'марта', 'апреля', 'мая', 'июня', 'июля', 'августа', 'сентября', 'октября', 'ноября', 'декабря'];
   var WD = ['Воскресенье', 'Понедельник', 'Вторник', 'Среда', 'Четверг', 'Пятница', 'Суббота'];
@@ -615,6 +618,7 @@
       var dt = Math.floor((now - (r.last || now)) / DAY);
       why = dt < 1 ? 'Нет движения меньше дня' : 'Нет движения ' + dt + ' дн.';
     } else if (r.st === 'think') why = fem(r, 'Обещал подумать, пора вернуться', 'Обещала подумать, пора вернуться');
+    else if (r.st === 'bron') why = fem(r, 'Внёс бронь, ждём всю сумму', 'Внесла бронь, ждём всю сумму');
     else why = fem(r, 'Просил вернуться позже', 'Просила вернуться позже');
     if (r.dm_in === 'sozvon') why = fem(r, 'Написал «СОЗВОН» в личку', 'Написала «СОЗВОН» в личку');
     return h('div', { class: 'row col' },
@@ -775,7 +779,7 @@
     clear(v);
     if (PREVIEW) v.appendChild(pvBadge());
     if (!nativeBack()) v.appendChild(h('button', { class: 'back', type: 'button', onclick: goBack }, icon('back', 22), 'Назад'));
-    ['qtop', 'head', 'stage', 'path', 'step', 'video', 'answers', 'contact', 'note', 'hist'].forEach(function (k) {
+    ['qtop', 'head', 'stage', 'bron', 'path', 'step', 'video', 'answers', 'contact', 'note', 'hist'].forEach(function (k) {
       c.el[k] = h('div', { class: 'c-' + k }); v.appendChild(c.el[k]);
     });
     buildNote(c);
@@ -818,6 +822,18 @@
       add(el.stage, h('button', { class: 'stage-btn', type: 'button', 'aria-label': 'Этап: ' + STAGES[r.st].label + '. Изменить',
         onclick: function () { openStageSheet(r.uid); } }, pill(r, t0, true), suffix ? h('span', { class: 'num' }, suffix) : null));
       if (r.st === 'lost' && r.reason) add(el.stage, h('p', { class: 'reason' }, r.reason));
+    }
+
+    // бронь: кнопка, а после неё условия и готовый текст
+    clear(el.bron);
+    if (!S.queue && BRON_FROM[r.st]) {
+      add(el.bron, h('button', { class: 'btn g bron-btn', type: 'button', onclick: function () { openBronSheet(r.uid); } }, 'Бронь пришла'));
+    } else if (r.st === 'bron' && d && d.bron) {
+      add(el.bron, h('div', { class: 'card c-gap bron' }, h('p', { class: 'k' }, 'Бронь'),
+        h('p', { class: 'bron-l num' }, bronLine(d.bron)),
+        h('div', { class: 'row-acts' },
+          h('button', { class: 'btn g sm', type: 'button', onclick: function () { openBronText(r.uid, d.bron, d.prep); } }, 'Текст для лички'),
+          h('button', { class: 'btn g sm', type: 'button', onclick: function () { openBronSheet(r.uid); } }, 'Изменить'))));
     }
 
     // путь: где человек остановился и чего не хватило
@@ -1076,6 +1092,7 @@
       else if (r.st === 'call' && r.call_at && now < r.call_at) btns = [['Перенести', 'g', callS], ['Открыть чат', 'y', chat]];
       else if (r.st === 'call') btns = [['Открыть чат', 'g', chat], ['Как прошёл созвон?', 'y', outS]];
       else if (r.st === 'think') btns = [['Открыть чат', 'g', chat], ['Итог', 'y', outS]];
+      else if (r.st === 'bron') btns = [['Открыть чат', 'g', chat], ['Пришла вся сумма', 'y', function (b) { write(uid, 'outcome', { res: 'won' }, b); }]];
       else btns = [['Открыть чат', 'y', chat]];
     }
     btns.forEach(function (b) {
@@ -1337,6 +1354,7 @@
       function pick(k, btn) {
         haptic('select');
         if (k === 'call') { openCallSheet(uid); return; }
+        if (k === 'bron') { openBronSheet(uid); return; }
         if (k === 'lost') {
           if (lostBox.hidden) {
             clear(lostBox);
@@ -1511,10 +1529,103 @@
         return btn;
       }
       b.appendChild(h('div', { class: 'opts' },
-        h('button', { class: 'opt won', type: 'button', onclick: function (e) { out({ res: 'won' }, e.currentTarget); } }, 'Купил'),
+        h('button', { class: 'opt won', type: 'button', onclick: function () { openBronSheet(uid); } }, 'Бронь пришла'),
+        h('button', { class: 'opt won', type: 'button', onclick: function (e) { out({ res: 'won' }, e.currentTarget); } }, 'Пришла вся сумма'),
         toggler('Думает', thinkBox), thinkBox,
         toggler('Не сейчас', lostBox), lostBox,
         h('button', { class: 'opt', type: 'button', onclick: function (e) { out({ res: 'noshow' }, e.currentTarget); } }, 'Не пришёл')));
+    });
+  }
+
+  // «Бронь пришла»: формат, остаток и срок. Сервер делает личную ссылку, текст Иса отправляет сам
+  function rub(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + '\u00a0₽'; }
+  function bronLine(b) {
+    var f = b.fmt === 'solo' ? 'Личное сопровождение' : 'Групповое обучение';
+    var p = msk(b.until);
+    return f + (b.rest ? ' · осталось ' + rub(b.rest) + ' до ' + p.d + ' ' + MON_FULL[p.mo] : ' · доплаты нет');
+  }
+  function openBronSheet(uid) {
+    var r = S.byUid[uid], c = S.card;
+    if (!r) return;
+    var b0 = c && c.uid === uid && c.detail ? c.detail.bron : null, t0 = sod(nowS());
+    var st = { fmt: b0 ? b0.fmt : null, day: b0 ? sod(b0.until) : null, other: false, busy: false };
+    if (st.day && [7, 10].indexOf(Math.round((st.day - t0) / DAY)) < 0) st.other = true;
+    var fmtChips = [], dayChips = [], rest, dateIn, otherChip, save;
+    function restOf() { var v = rest.value.replace(/\s/g, ''); return /^\d{1,8}$/.test(v) ? +v : null; }
+    function refresh() {
+      fmtChips.forEach(function (x) { x.setAttribute('aria-pressed', x._k === st.fmt ? 'true' : 'false'); });
+      dayChips.forEach(function (x) { x.setAttribute('aria-pressed', !st.other && x._d === st.day ? 'true' : 'false'); });
+      otherChip.setAttribute('aria-pressed', st.other ? 'true' : 'false');
+      dateIn.hidden = !st.other;
+      if (st.busy) return;
+      var no = !st.fmt ? 'Выбери формат' : restOf() == null ? 'Впиши остаток' : !st.day ? 'Выбери срок' : st.day < t0 ? 'Этот день уже прошёл' : '';
+      save.disabled = !!no;
+      save.textContent = no || 'Готово, покажи текст';
+    }
+    Sheet.show('Бронь пришла', function (b) {
+      add(b, sheetTitle('Бронь пришла', 'Жми, когда деньги уже у тебя. Одного чека мало.'));
+      b.appendChild(h('p', { class: 'sh-l' }, 'Формат'));
+      var fr = h('div', { class: 'wrap' });
+      BRON_FMT.forEach(function (f) {
+        var x = chip(f[1], function () { st.fmt = f[0]; rest.value = rub(f[2]).replace('\u00a0₽', ''); refresh(); });
+        x._k = f[0]; fmtChips.push(x); fr.appendChild(x);
+      });
+      b.appendChild(fr);
+      b.appendChild(h('p', { class: 'sh-l' }, 'Осталось доплатить, ₽'));
+      rest = h('input', { type: 'text', inputmode: 'numeric', class: 'field num', maxlength: '11', autocomplete: 'off', 'aria-label': 'Осталось доплатить',
+        value: b0 ? rub(b0.rest).replace('\u00a0₽', '') : '', oninput: refresh });
+      b.appendChild(rest);
+      b.appendChild(h('p', { class: 'sh-l' }, 'До какого дня'));
+      var dr = h('div', { class: 'wrap' });
+      [7, 10].forEach(function (n) {
+        var x = chip('Через ' + n + ' дней', function () { st.day = t0 + n * DAY; st.other = false; refresh(); });
+        x._d = t0 + n * DAY; dayChips.push(x); dr.appendChild(x);
+      });
+      dateIn = h('input', { type: 'date', class: 'field', 'aria-label': 'День', min: ymd(t0), max: ymd(t0 + 90 * DAY), value: st.other && st.day ? ymd(st.day) : '',
+        oninput: function () { st.day = fromYmd(dateIn.value); refresh(); } });
+      otherChip = chip('Дата…', function () {
+        st.other = true; st.day = fromYmd(dateIn.value); refresh();
+        try { if (dateIn.showPicker) dateIn.showPicker(); else dateIn.focus(); } catch (e) { dateIn.focus(); }
+      });
+      dr.appendChild(otherChip);
+      add(b, [dr, dateIn, h('p', { class: 'sh-s' }, 'Человеку ничего не уйдёт. Я покажу текст, отправишь ты.')]);
+    }, function (f) {
+      save = h('button', { class: 'btn y', type: 'button', onclick: function () {
+        if (st.busy || S.writing || S.fatal) return;
+        var row = S.byUid[uid] || r;
+        st.busy = true; S.writing = true; save.disabled = true; save.textContent = 'Делаю ссылку…';
+        api('bron', { uid: uid, rev: row.rev, fmt: st.fmt, rest: restOf(), until: st.day + 10 * HOUR }).then(function (x) {
+          st.busy = false; S.writing = false;
+          if (x.fatal) return;
+          if (x.ok && x.data.lead && x.data.bron) {
+            mergeRow(x.data.lead);
+            haptic('success');
+            openBronText(uid, x.data.bron, x.data.prep);
+            afterWrite(uid);
+            return;
+          }
+          if (x.status === 409 && x.data.lead) { mergeRow(x.data.lead); render(); toast('Карточка обновилась, нажми ещё раз'); }
+          else if (x.status === 429) toast('Подожди пару секунд и нажми ещё раз');
+          else toast(x.net ? 'Нет связи. Проверь интернет' : 'Не сохранилось');
+          refresh();
+        });
+      } });
+      f.appendChild(save);
+    });
+    refresh();
+  }
+  function openBronText(uid, b, prep) {
+    var r = S.byUid[uid];
+    if (!r) return;
+    var warn = b.link ? '' : prep ? 'Telegram не дал сделать ссылку. Проверь, что бот админ канала с правом «Добавление подписчиков», и нажми «Изменить» ещё раз.'
+      : 'Канал после брони ещё не подключён, поэтому ссылки в тексте нет.';
+    Sheet.show('Текст для лички', function (el) {
+      add(el, sheetTitle('Текст для лички', r.female ? 'Отправляй через супругу, без кружка.' : 'Сначала кружок, под ним этот текст.'));
+      el.appendChild(h('p', { class: 'bron-text' }, b.text));
+      if (warn) el.appendChild(h('p', { class: 'warnline' }, warn));
+      el.appendChild(h('div', { class: 'sh-btns' },
+        h('button', { class: 'btn y', type: 'button', onclick: function () { copy(b.text); } }, 'Скопировать текст'),
+        h('button', { class: 'btn g', type: 'button', onclick: function (e) { openChat(uid, e.currentTarget); } }, 'Открыть чат')));
     });
   }
 
@@ -1902,7 +2013,7 @@
       var st = r.stage || (r.kind === 'anketa' ? (r.step ? 'new' : 'old') : null);
       var done = { start: r.kind !== 'request', video: r.pct != null, watched: r.pct != null && r.pct >= 90,
         began: r.kind === 'anketa' || r.kind === 'partial', anketa: r.kind === 'anketa', channel: r.chan === 'in',
-        voice: !!r.voice_at, call: !!r.call_at || st === 'think' || st === 'won', won: st === 'won' };
+        voice: !!r.voice_at, call: !!r.call_at || st === 'think' || st === 'bron' || st === 'won', won: st === 'won' };
       var ts = { start: t - 3 * HOUR, video: t - 2 * HOUR, watched: t - HOUR, began: t - 20 * 60, anketa: t, channel: t + 60,
         voice: r.voice_at, call: r.call_at, won: t + 5 * DAY };
       var state = {};
@@ -1923,7 +2034,7 @@
         anketa: g('Бросил анкету', 'Бросила анкету') + (r.partial ? ' на вопросе ' + (r.partial.n + 1) + ' из ' + r.partial.of + ': «Доход»' : ''),
         channel: g('Заполнил анкету, в закрытый канал не вошёл', 'Заполнила анкету, в закрытый канал не вошла'),
         voice: 'Ждёт твоё голосовое', call: 'Голосовое ушло, созвона пока нет',
-        won: st === 'think' ? 'Думает после созвона' : st === 'lost' ? 'Не сейчас' + (r.reason ? ': ' + r.reason : '') : st === 'call' ? 'Созвон назначен' : 'Созвон был, итога нет'
+        won: st === 'think' ? 'Думает после созвона' : st === 'bron' ? g('Внёс бронь, ждём всю сумму', 'Внесла бронь, ждём всю сумму') : st === 'lost' ? 'Не сейчас' + (r.reason ? ': ' + r.reason : '') : st === 'call' ? 'Созвон назначен' : 'Созвон был, итога нет'
       }[stop] || (stop == null && far === keys.length - 1 ? g('Купил', 'Купила') : null);
       var last = null;
       ['start', 'video', 'watched', 'began', 'anketa', 'voice', 'call', 'won'].forEach(function (k) {
@@ -2076,10 +2187,23 @@
         else {
           var l = clone(r), d = det[r.uid];
           l.answers = d.answers; l.phone = d.phone; l.history = d.history; l.note = d.note; l.video = d.video; l.events = events(r);
-          l.step_why = d.step_why; l.path = d.path;
+          l.step_why = d.step_why; l.path = d.path; l.bron = d.bron || null; l.prep = r.uid % 2 === 0;
           res = okRes({ lead: JSON.parse(JSON.stringify(l)) });
         }
       } else if (path === 'update') res = update(b, now);
+      else if (path === 'bron') {
+        var br = find(b.uid);
+        if (!br) res = { ok: false, status: 404, data: { error: 'none' } };
+        else if (b.rev !== br.rev) res = { ok: false, status: 409, data: { error: 'rev', lead: clone(br) } };
+        else {
+          var has = br.uid % 2 === 0, dt = msk(b.until);
+          det[br.uid].bron = { at: now, fmt: b.fmt, rest: b.rest, until: b.until, link: has,
+            text: (has ? 'Вот канал: https://t.me/+primerssylki\nСсылка только для тебя, начни с закрепа.\n\n' : '') + 'Как договорились: ' +
+              (b.fmt === 'solo' ? 'личное сопровождение' : 'групповое обучение') + (b.rest ? ', осталось доплатить ' + rub(b.rest) + ' до ' + dt.d + ' ' + MON_FULL[dt.mo] : '') + '.' };
+          br.stage = 'bron'; br.next_at = now + 2 * DAY; br.rev++; br.last = now; ev(br, 'Бронь пришла', now);
+          res = okRes({ lead: clone(br), bron: det[br.uid].bron, prep: has });
+        }
+      }
       else if (path === 'chat') {
         var c = find(b.uid);
         if (!c) res = { ok: false, status: 404, data: { error: 'none' } };
